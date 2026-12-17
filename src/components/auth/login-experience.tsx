@@ -91,8 +91,8 @@ const roleDestinations: Record<string, string> = {
   family: "/public#track",
 };
 
-/** Demo builds can prefill the seeded demo password; never committed. */
-const DEMO_PASSWORD = process.env.NEXT_PUBLIC_DEMO_PASSWORD ?? "";
+/** Demo build: the seeded demo password is pre-filled on every login door. */
+const DEMO_PASSWORD = process.env.NEXT_PUBLIC_DEMO_PASSWORD || "HospitoDemo2026";
 
 const inputBase =
   "h-12 w-full rounded-[14px] border border-[var(--color-hairline-strong)] bg-[var(--color-canvas)] pl-11 pr-3.5 text-[14.5px] text-[var(--color-plum)] placeholder:text-[var(--color-plum-400)] transition-colors focus:border-[var(--color-plum)] focus:bg-[var(--color-card-primary)] focus:outline-none focus:ring-4 focus:ring-[rgba(37,43,53,0.12)]";
