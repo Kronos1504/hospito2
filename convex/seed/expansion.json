@@ -1,0 +1,446 @@
+{
+  "retrievedAt": "2026-12-17T06:35:48.921Z",
+  "source": "OpenStreetMap via Overpass API (ODbL 1.0)",
+  "hospitals": [
+    {
+      "name": "Aadhar Hospital",
+      "shortName": "Aadhar Hospital",
+      "address": "Thane, Maharashtra",
+      "lat": 19.196372,
+      "lon": 72.963454,
+      "hospitalType": "private",
+      "sourceRef": "https://www.openstreetmap.org/node/7663684046",
+      "city": "Thane"
+    },
+    {
+      "name": "Aaditya Netralaya",
+      "shortName": "Aaditya Netralaya",
+      "address": "Thane, Maharashtra",
+      "lat": 19.169136,
+      "lon": 72.959433,
+      "hospitalType": "private",
+      "sourceRef": "https://www.openstreetmap.org/node/7085742097",
+      "city": "Thane"
+    },
+    {
+      "name": "Aarambh Hospital",
+      "shortName": "Aarambh Hospital",
+      "address": "Thane, Maharashtra",
+      "lat": 19.205935,
+      "lon": 72.980195,
+      "hospitalType": "private",
+      "sourceRef": "https://www.openstreetmap.org/node/7663684055",
+      "city": "Thane"
+    },
+    {
+      "name": "Aarogyam Multispeciality Hospital, Thane",
+      "shortName": "Aarogyam Multispeciality Hospita…",
+      "address": "Thane, Maharashtra",
+      "lat": 19.184161,
+      "lon": 72.976884,
+      "hospitalType": "private",
+      "sourceRef": "https://www.openstreetmap.org/way/680690375",
+      "city": "Thane"
+    },
+    {
+      "name": "Aasha Cancer Hospital and Children First",
+      "shortName": "Aasha Cancer Hospital and Childr…",
+      "address": "Thane, Maharashtra",
+      "lat": 19.193409,
+      "lon": 72.970673,
+      "hospitalType": "private",
+      "sourceRef": "https://www.openstreetmap.org/node/7049410769",
+      "city": "Thane"
+    },
+    {
+      "name": "Aayush Hospital, Thane",
+      "shortName": "Aayush Hospital, Thane",
+      "address": "1st Floor, Marigold Apt. , Panchpakhdi, Opp Nitin co & Honda showroom,, Thane, Maharashtra",
+      "lat": 19.198489,
+      "lon": 72.965702,
+      "hospitalType": "private",
+      "sourceRef": "https://www.openstreetmap.org/node/4535334564",
+      "city": "Thane"
+    },
+    {
+      "name": "Aayush Multispeciality Hospital",
+      "shortName": "Aayush Multispeciality Hospital",
+      "address": "Thane, Maharashtra",
+      "lat": 19.152502,
+      "lon": 72.998523,
+      "hospitalType": "private",
+      "sourceRef": "https://www.openstreetmap.org/node/7048439600",
+      "city": "Thane"
+    },
+    {
+      "name": "Abhimaan Maternity and Surgical Hospital - Thane",
+      "shortName": "Abhimaan Maternity and Surgical…",
+      "address": "Thane, Maharashtra",
+      "lat": 19.189049,
+      "lon": 72.964436,
+      "hospitalType": "private",
+      "sourceRef": "https://www.openstreetmap.org/node/7053008622",
+      "city": "Thane"
+    },
+    {
+      "name": "Aditi Children Hospital and Nursing",
+      "shortName": "Aditi Children Hospital and Nurs…",
+      "address": "Thane, Maharashtra",
+      "lat": 19.193004,
+      "lon": 72.990698,
+      "hospitalType": "private",
+      "sourceRef": "https://www.openstreetmap.org/node/7043399091",
+      "city": "Thane"
+    },
+    {
+      "name": "Aditi Hospital",
+      "shortName": "Aditi Hospital",
+      "address": "Thane, Maharashtra",
+      "lat": 19.171939,
+      "lon": 72.948659,
+      "hospitalType": "private",
+      "sourceRef": "https://www.openstreetmap.org/way/665670055",
+      "city": "Thane"
+    },
+    {
+      "name": "Aditya Orthopedic Hospital",
+      "shortName": "Aditya Orthopedic Hospital",
+      "address": "Thane, Maharashtra",
+      "lat": 19.213562,
+      "lon": 72.977964,
+      "hospitalType": "private",
+      "sourceRef": "https://www.openstreetmap.org/node/7085988150",
+      "city": "Thane"
+    },
+    {
+      "name": "Akshaya Surgical and Maternity Home",
+      "shortName": "Akshaya Surgical and Maternity H…",
+      "address": "Thane, Maharashtra",
+      "lat": 19.203761,
+      "lon": 72.977065,
+      "hospitalType": "private",
+      "sourceRef": "https://www.openstreetmap.org/node/7048944239",
+      "city": "Thane"
+    },
+    {
+      "name": "Anant Seva Hospital",
+      "shortName": "Anant Seva Hospital",
+      "address": "Thane, Maharashtra",
+      "lat": 19.177332,
+      "lon": 72.967588,
+      "hospitalType": "private",
+      "sourceRef": "https://www.openstreetmap.org/node/9094324655",
+      "city": "Thane"
+    },
+    {
+      "name": "Anjali Maternity and Surgical Hospital - Mulund",
+      "shortName": "Anjali Maternity and Surgical Ho…",
+      "address": "Thane, Maharashtra",
+      "lat": 19.175527,
+      "lon": 72.946088,
+      "hospitalType": "private",
+      "sourceRef": "https://www.openstreetmap.org/node/7073888629",
+      "city": "Thane"
+    },
+    {
+      "name": "Ankur Hospital",
+      "shortName": "Ankur Hospital",
+      "address": "Thane, Maharashtra",
+      "lat": 19.184912,
+      "lon": 72.97429,
+      "hospitalType": "private",
+      "sourceRef": "https://www.openstreetmap.org/way/681030493",
+      "city": "Thane"
+    },
+    {
+      "name": "Anmmol Orthovision",
+      "shortName": "Anmmol Orthovision",
+      "address": "Thane, Maharashtra",
+      "lat": 19.186407,
+      "lon": 72.947033,
+      "hospitalType": "private",
+      "sourceRef": "https://www.openstreetmap.org/node/7072826463",
+      "city": "Thane"
+    },
+    {
+      "name": "Aparna Hospital, Mulund (W)",
+      "shortName": "Aparna Hospital, Mulund (W)",
+      "address": "Thane, Maharashtra",
+      "lat": 19.169912,
+      "lon": 72.953643,
+      "hospitalType": "private",
+      "sourceRef": "https://www.openstreetmap.org/node/7044368551",
+      "city": "Thane"
+    },
+    {
+      "name": "Apeksha Maternity and Surgical Nursing Home, Thane",
+      "shortName": "Apeksha Maternity and Surgical N…",
+      "address": "Thane, Maharashtra",
+      "lat": 19.206911,
+      "lon": 72.963586,
+      "hospitalType": "private",
+      "sourceRef": "https://www.openstreetmap.org/node/7051069999",
+      "city": "Thane"
+    },
+    {
+      "name": "Apex Kidney Care",
+      "shortName": "Apex Kidney Care",
+      "address": "Ramratan Trivedi Road, Thane, Maharashtra",
+      "lat": 19.173392,
+      "lon": 72.95388,
+      "hospitalType": "private",
+      "sourceRef": "https://www.openstreetmap.org/node/4746710022",
+      "city": "Thane"
+    },
+    {
+      "name": "Apex Kidney Care (Dialysisnetworks)",
+      "shortName": "Apex Kidney Care (Dialysisnetwor…",
+      "address": "Thane, Maharashtra",
+      "lat": 19.173782,
+      "lon": 72.953742,
+      "hospitalType": "private",
+      "sourceRef": "https://www.openstreetmap.org/node/7086092351",
+      "city": "Thane"
+    },
+    {
+      "name": "Apollo Hospital",
+      "shortName": "Apollo Hospital",
+      "address": "Thane, Maharashtra",
+      "lat": 19.193073,
+      "lon": 72.977705,
+      "hospitalType": "private",
+      "sourceRef": "https://www.openstreetmap.org/node/8816362890",
+      "city": "Thane"
+    },
+    {
+      "name": "apple hospital",
+      "shortName": "apple hospital",
+      "address": "4567891011, Thane, Maharashtra",
+      "lat": 19.144444,
+      "lon": 72.9951,
+      "hospitalType": "private",
+      "sourceRef": "https://www.openstreetmap.org/node/10042422219",
+      "city": "Thane"
+    },
+    {
+      "name": "Aakashdeep Hospital and I.C.U",
+      "shortName": "Aakashdeep Hospital and I.C.U",
+      "address": "Navi Mumbai, Maharashtra",
+      "lat": 19.101379,
+      "lon": 73.004627,
+      "hospitalType": "private",
+      "sourceRef": "https://www.openstreetmap.org/node/7055110020",
+      "city": "Navi Mumbai"
+    },
+    {
+      "name": "Aasha Hospital",
+      "shortName": "Aasha Hospital",
+      "address": "Navi Mumbai, Maharashtra",
+      "lat": 19.039294,
+      "lon": 73.101043,
+      "hospitalType": "private",
+      "sourceRef": "https://www.openstreetmap.org/node/7663521080",
+      "city": "Navi Mumbai"
+    },
+    {
+      "name": "Aayushman Hospital",
+      "shortName": "Aayushman Hospital",
+      "address": "Navi Mumbai, Maharashtra",
+      "lat": 18.99724,
+      "lon": 73.122027,
+      "hospitalType": "private",
+      "sourceRef": "https://www.openstreetmap.org/node/7663521103",
+      "city": "Navi Mumbai"
+    },
+    {
+      "name": "Acharya Shri Nanesh Hospital",
+      "shortName": "Acharya Shri Nanesh Hospital",
+      "address": "Navi Mumbai, Maharashtra",
+      "lat": 19.033294,
+      "lon": 73.041194,
+      "hospitalType": "private",
+      "sourceRef": "https://www.openstreetmap.org/node/8816467181",
+      "city": "Navi Mumbai"
+    },
+    {
+      "name": "Advanced Centre for Treatment, Research and Education in Cancer",
+      "shortName": "Advanced Centre for Treatment, R…",
+      "address": "Sector 22, Utsav Chowk, CISF Rd, Owe Camp, Navi Mumbai, Maharashtra",
+      "lat": 19.065282,
+      "lon": 73.0642,
+      "hospitalType": "private",
+      "sourceRef": "https://www.openstreetmap.org/way/113693642",
+      "city": "Navi Mumbai"
+    },
+    {
+      "name": "Ajmera Hospital",
+      "shortName": "Ajmera Hospital",
+      "address": "Navi Mumbai, Maharashtra",
+      "lat": 19.030529,
+      "lon": 73.040407,
+      "hospitalType": "private",
+      "sourceRef": "https://www.openstreetmap.org/way/637107876",
+      "city": "Navi Mumbai"
+    },
+    {
+      "name": "Al Shifa Multi Speciality Hospital",
+      "shortName": "Al Shifa Multi Speciality Hospital",
+      "address": "Navi Mumbai, Maharashtra",
+      "lat": 19.06893,
+      "lon": 73.08229,
+      "hospitalType": "private",
+      "sourceRef": "https://www.openstreetmap.org/node/7663521039",
+      "city": "Navi Mumbai"
+    },
+    {
+      "name": "Amar Hospital",
+      "shortName": "Amar Hospital",
+      "address": "Navi Mumbai, Maharashtra",
+      "lat": 19.032021,
+      "lon": 73.096637,
+      "hospitalType": "private",
+      "sourceRef": "https://www.openstreetmap.org/node/7663521030",
+      "city": "Navi Mumbai"
+    },
+    {
+      "name": "Anjani Maternity and Nursing Home",
+      "shortName": "Anjani Maternity and Nursing Home",
+      "address": "Navi Mumbai, Maharashtra",
+      "lat": 19.045029,
+      "lon": 73.066051,
+      "hospitalType": "private",
+      "sourceRef": "https://www.openstreetmap.org/node/7663521091",
+      "city": "Navi Mumbai"
+    },
+    {
+      "name": "Apex Multispeciality Hospital",
+      "shortName": "Apex Multispeciality Hospital",
+      "address": "Navi Mumbai, Maharashtra",
+      "lat": 19.075439,
+      "lon": 73.09122,
+      "hospitalType": "private",
+      "sourceRef": "https://www.openstreetmap.org/way/820898994",
+      "city": "Navi Mumbai"
+    },
+    {
+      "name": "Apollo Hospitals - Navi Mumbai",
+      "shortName": "Apollo Hospitals - Navi Mumbai",
+      "address": "Navi Mumbai, Maharashtra",
+      "lat": 19.020466,
+      "lon": 73.02909,
+      "hospitalType": "private",
+      "sourceRef": "https://www.openstreetmap.org/way/566277100",
+      "city": "Navi Mumbai"
+    },
+    {
+      "name": "Army Medical Facility",
+      "shortName": "Army Medical Facility",
+      "address": "Navi Mumbai, Maharashtra",
+      "lat": 19.026076,
+      "lon": 73.029474,
+      "hospitalType": "private",
+      "sourceRef": "https://www.openstreetmap.org/node/4610458627",
+      "city": "Navi Mumbai"
+    },
+    {
+      "name": "Arunodaya Hospital",
+      "shortName": "Arunodaya Hospital",
+      "address": "Navi Mumbai, Maharashtra",
+      "lat": 19.00075,
+      "lon": 73.123104,
+      "hospitalType": "private",
+      "sourceRef": "https://www.openstreetmap.org/node/7663521096",
+      "city": "Navi Mumbai"
+    },
+    {
+      "name": "Aryan Hospital",
+      "shortName": "Aryan Hospital",
+      "address": "Navi Mumbai, Maharashtra",
+      "lat": 19.041052,
+      "lon": 73.014902,
+      "hospitalType": "private",
+      "sourceRef": "https://www.openstreetmap.org/node/7048504206",
+      "city": "Navi Mumbai"
+    },
+    {
+      "name": "Ashirwad Hospital Maternity Surgical and General",
+      "shortName": "Ashirwad Hospital Maternity Surg…",
+      "address": "Navi Mumbai, Maharashtra",
+      "lat": 19.089799,
+      "lon": 73.004712,
+      "hospitalType": "private",
+      "sourceRef": "https://www.openstreetmap.org/node/7055082976",
+      "city": "Navi Mumbai"
+    },
+    {
+      "name": "Ashtvinayak Hospital",
+      "shortName": "Ashtvinayak Hospital",
+      "address": "4, Ganesh Plaza Road, Navi Mumbai, Maharashtra",
+      "lat": 19.010476,
+      "lon": 73.109748,
+      "hospitalType": "private",
+      "sourceRef": "https://www.openstreetmap.org/node/7070471795",
+      "city": "Navi Mumbai"
+    },
+    {
+      "name": "Ashwini General Hospital",
+      "shortName": "Ashwini General Hospital",
+      "address": "Navi Mumbai, Maharashtra",
+      "lat": 19.036577,
+      "lon": 73.064653,
+      "hospitalType": "private",
+      "sourceRef": "https://www.openstreetmap.org/node/7663521079",
+      "city": "Navi Mumbai"
+    },
+    {
+      "name": "Ayesha Hospital",
+      "shortName": "Ayesha Hospital",
+      "address": "Navi Mumbai, Maharashtra",
+      "lat": 19.07017,
+      "lon": 73.089486,
+      "hospitalType": "private",
+      "sourceRef": "https://www.openstreetmap.org/node/7663521081",
+      "city": "Navi Mumbai"
+    },
+    {
+      "name": "B &J Superspeciality Hospital and Research Centre",
+      "shortName": "B &J Superspeciality Hospital an…",
+      "address": "Navi Mumbai, Maharashtra",
+      "lat": 19.023744,
+      "lon": 73.091256,
+      "hospitalType": "private",
+      "sourceRef": "https://www.openstreetmap.org/node/7663521025",
+      "city": "Navi Mumbai"
+    },
+    {
+      "name": "Birmole Hospital",
+      "shortName": "Birmole Hospital",
+      "address": "Navi Mumbai, Maharashtra",
+      "lat": 18.996899,
+      "lon": 73.109729,
+      "hospitalType": "private",
+      "sourceRef": "https://www.openstreetmap.org/node/7054597349",
+      "city": "Navi Mumbai"
+    },
+    {
+      "name": "Care and Cure Hospital",
+      "shortName": "Care and Cure Hospital",
+      "address": "Navi Mumbai, Maharashtra",
+      "lat": 19.013049,
+      "lon": 73.09676,
+      "hospitalType": "private",
+      "sourceRef": "https://www.openstreetmap.org/node/7663521076",
+      "city": "Navi Mumbai"
+    },
+    {
+      "name": "Cessna Lifeline Veterinary Hospital",
+      "shortName": "Cessna Lifeline Veterinary Hospi…",
+      "address": "Navi Mumbai, Maharashtra",
+      "lat": 19.007246,
+      "lon": 73.033845,
+      "hospitalType": "private",
+      "sourceRef": "https://www.openstreetmap.org/node/11691635521",
+      "city": "Navi Mumbai"
+    }
+  ]
+}
