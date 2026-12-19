@@ -171,6 +171,7 @@ export const detail = query({
       caseNumber: c.caseNumber,
       status: c.status,
       previousStatus: c.previousStatus ?? null,
+      transferPending: c.transferPending ?? false,
       category: c.category,
       acuity: c.acuity,
       address: c.incidentAddress ?? null,
@@ -366,7 +367,7 @@ export const assignments = query({
     const user = await requireUser(ctx);
     if (!(await canViewCase(ctx, user, caseId))) throw new Error("Not authorized");
 
-    const [hospitalAssignments, ambulanceAssignments, handoff, hospitals, ambulances] =
+    const [hospitalAssignments, ambulanceAssignments, handoffs, hospitals, ambulances] =
       await Promise.all([
         ctx.db
           .query("emergencyAssignments")
@@ -378,14 +379,14 @@ export const assignments = query({
           .withIndex("by_case", (q) => q.eq("caseId", caseId))
           .order("desc")
           .collect(),
-        ctx.db
-          .query("clinicalHandoffs")
-          .withIndex("by_case", (q) => q.eq("caseId", caseId))
-          .unique(),
+        ctx.db.query("clinicalHandoffs")
+          .withIndex("by_case", q => q.eq("caseId", caseId)).collect(),
         ctx.db.query("hospitals").collect(),
         ctx.db.query("ambulances").collect(),
       ]);
 
+    const currentCase = await ctx.db.get(caseId);
+    const handoff = handoffs.find(h => h.hospitalId === currentCase?.destinationHospitalId) ?? null;
     const hospitalMap = new Map(hospitals.map((h) => [h._id, h]));
     const ambulanceMap = new Map(ambulances.map((a) => [a._id, a]));
 
@@ -505,6 +506,7 @@ export const crewAssignment = query({
       const c = await ctx.db.get(assignment.caseId);
       if (!c) continue;
       const ambulance = await ctx.db.get(assignment.ambulanceId);
+      const transferFrom = c.transferFromHospitalId ? await ctx.db.get(c.transferFromHospitalId) : null;
       const destination = c.destinationHospitalId
         ? await ctx.db.get(c.destinationHospitalId)
         : null;
@@ -527,6 +529,8 @@ export const crewAssignment = query({
           category: c.category,
           acuity: c.acuity,
           status: c.status,
+          transferPending: c.transferPending ?? false,
+          transferFrom: transferFrom ? { name: transferFrom.name, lat: transferFrom.lat, lon: transferFrom.lon } : null,
           address: c.incidentAddress ?? null,
           landmark: c.incidentLandmark ?? null,
           locality: c.locality ?? null,

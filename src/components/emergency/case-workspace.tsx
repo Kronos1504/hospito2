@@ -16,6 +16,7 @@ import {
 } from "@/lib/domain";
 import { clockTime, cn, formatDistance, formatMinutes, fullDateTime, relativeTime } from "@/lib/utils";
 import type { Candidate, MatchResult } from "@/lib/matching";
+import { PreAlertReviewNotice } from "@/components/prealerts/prealert-review-notice";
 import type {
   CaseDetail, CaseRequirement, CaseVitalsRow, CaseFamilyLink, CaseMatchingRun,
 } from "@/lib/data/case";
@@ -349,7 +350,7 @@ export function CaseWorkspace({
   }
 
   async function sendPreAlert() {
-    await callRpc("create_pre_alert", { p_case: detail.id, p_summary: detail.description }, "Pre-alert sent to hospital");
+    await callRpc("create_pre_alert", { p_case: detail.id, p_summary: detail.description }, "Pre-alert record created");
   }
 
   async function respondPreAlert(response: string, note?: string) {
@@ -369,7 +370,7 @@ export function CaseWorkspace({
     const ok = await callRpc(
       "reject_hospital",
       { p_case: detail.id, p_reason: rejectReason, p_missing: [] },
-      "Hospital declined — case is rerouting",
+      "Hospital decline recorded for dispatcher review",
     );
     if (ok) {
       setRejectOpen(false);
@@ -379,8 +380,10 @@ export function CaseWorkspace({
 
   async function updateEta() {
     if (!etaValue) return;
-    const iso = new Date(`${new Date().toISOString().slice(0, 10)}T${etaValue}:00+05:30`).toISOString();
-    await callRpc("update_case_eta", { p_case: detail.id, p_eta_at: iso, p_reason: "Crew reported delay" }, "ETA updated and hospital notified");
+    const date = new Date(`${etaValue}+05:30`);
+    if (!Number.isFinite(date.getTime())) { toast.error("Enter a valid arrival date and time."); return; }
+    const iso = date.toISOString();
+    await callRpc("update_case_eta", { p_case: detail.id, p_eta_at: iso, p_reason: "Crew reported delay" }, "ETA updated in the hospital pre-alert record");
   }
 
   async function recordHandoff(complete: boolean) {
@@ -549,6 +552,7 @@ export function CaseWorkspace({
       {detail.reviewReason && (
         <div className="flex flex-wrap items-center gap-2 rounded-[var(--radius-tile)] bg-[var(--color-limited-soft)] px-3.5 py-2.5 text-[12.5px] text-[var(--color-limited)]">
           <AlertTriangle className="size-4" /> Flagged for review: {detail.reviewReason}
+          <Button size="sm" variant="secondary" onClick={() => setTab("matching")}>Review alternatives</Button>
         </div>
       )}
 
@@ -637,6 +641,13 @@ export function CaseWorkspace({
                 ) : null
               }
             />
+            {match?.routing.incidentFeed && (
+              <p className="px-4 pb-2 text-[10.5px] text-[var(--color-plum-600)]">
+                {match.routing.incidentFeed === "available"
+                  ? "Provider-reported road closures included using approximate buffers."
+                  : "Live closure feed unavailable. Only stored hazards are checked."}
+              </p>
+            )}
             {match?.routing.conditions && (
               <p className="px-4 pb-2 text-[10.5px] leading-relaxed text-[var(--color-plum-400)]">
                 ETA conditions: {match.routing.conditions.notes.join(" · ")}
@@ -684,6 +695,7 @@ export function CaseWorkspace({
                             {c.eligibility === "ineligible" && (
                               <Badge fg="#C65B5B" bg="#FBECEC">Ineligible</Badge>
                             )}
+                            {c.route_blocked && <Badge fg="#C65B5B" bg="#FBECEC">Route blocked / unverified</Badge>}
                             {c.hazard_delay_minutes > 0 && (
                               <Badge fg="#D69A45" bg="#FBF3E6">+{c.hazard_delay_minutes} min hazard delay</Badge>
                             )}
@@ -700,7 +712,7 @@ export function CaseWorkspace({
                           </p>
                         </div>
                         <div className="flex items-center gap-1.5">
-                          {canDispatch && !isDest && (
+                          {canDispatch && !isDest && !c.route_blocked && (
                             <Button
                               size="sm"
                               variant={c.eligible ? "primary" : "secondary"}
@@ -906,7 +918,7 @@ export function CaseWorkspace({
               action={
                 canDispatch && detail.destinationHospitalId && !activePreAlert ? (
                   <Button size="sm" onClick={sendPreAlert} loading={busy === "create_pre_alert"}>
-                    <Bell className="size-3.5" /> Send pre-alert
+                    <Bell className="size-3.5" /> Create pre-alert
                   </Button>
                 ) : null
               }
@@ -914,8 +926,8 @@ export function CaseWorkspace({
             <div className="px-4 pb-4">
               {!activePreAlert ? (
                 <EmptyState
-                  title="No pre-alert sent"
-                  description="Once a destination is approved, send a structured pre-alert so the receiving team can prepare before arrival."
+                  title="No pre-alert record"
+                  description="Create a structured pre-alert record after approving a destination."
                   icon={<Bell className="size-6" />}
                 />
               ) : (
@@ -937,6 +949,8 @@ export function CaseWorkspace({
                     <InfoBlock label="Required specialists" items={activePreAlert.required_specialists} />
                   </div>
 
+                  <PreAlertReviewNotice createdAt={activePreAlert.created_at} updatedAt={activePreAlert.eta_updated_at} active={!["REJECTED", "EXPIRED", "CANCELLED"].includes(activePreAlert.status)} />
+                  <p className="text-[11.5px] text-[var(--color-plum-600)]">A SENT record does not verify external delivery. Hospital acknowledgement is shown separately.</p>
                   <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
                     {[
                       ["Sent", activePreAlert.sent_at],
@@ -972,6 +986,9 @@ export function CaseWorkspace({
                     </div>
                   )}
 
+                  {canHospital && activePreAlert.status === "READY" && detail.status === "ARRIVED" && (
+                    <Button size="sm" variant="danger" onClick={() => setRejectOpen(true)}>Report no capacity on arrival</Button>
+                  )}
                   {activePreAlert.rejection_reason && (
                     <p className="rounded-lg bg-[var(--color-unavailable-soft)] px-2.5 py-1.5 text-[11.5px] text-[var(--color-unavailable)]">
                       Declined: {activePreAlert.rejection_reason}
@@ -990,8 +1007,8 @@ export function CaseWorkspace({
               </p>
               <div className="mt-2 flex items-end gap-2">
                 <div className="flex-1">
-                  <Label htmlFor="eta">New arrival (IST)</Label>
-                  <Input id="eta" type="time" value={etaValue} onChange={(e) => setEtaValue(e.target.value)} />
+                  <Label htmlFor="eta">New arrival date and time (IST)</Label>
+                  <Input id="eta" type="datetime-local" value={etaValue} onChange={(e) => setEtaValue(e.target.value)} />
                 </div>
                 <Button size="sm" variant="secondary" onClick={updateEta} loading={busy === "update_case_eta"} disabled={!etaValue}>
                   Update
@@ -1221,7 +1238,7 @@ export function CaseWorkspace({
           <Card className="w-full max-w-md p-5">
             <h3 className="text-h3 text-[var(--color-plum)]">Decline this patient</h3>
             <p className="mt-1 text-[12.5px] text-[var(--color-plum-600)]">
-              The reason is recorded, shown to dispatch, and triggers re-matching. This cannot be undone.
+              The reason is shown to dispatch for reassessment. If the patient has arrived, the case requires clinical review before a transfer.
             </p>
             <div className="mt-3">
               <Label htmlFor="reason">Reason</Label>

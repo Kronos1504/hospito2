@@ -58,3 +58,23 @@ describe("tomtomIncidentsToHazards", () => {
     expect(tomtomIncidentsToHazards(undefined)).toEqual([]);
   });
 });
+
+describe("reported road closures", () => {
+  it("covers the length of a closure and ignores rain and lane closures", async () => {
+    const { incidentClosureHazards } = await import("@/lib/traffic");
+    const circles = incidentClosureHazards([
+      { geometry: { type: "LineString", coordinates: [[72.87, 19.075], [72.88, 19.075]] },
+        properties: { id: "closed", iconCategory: 8 } },
+      { geometry: { type: "Point", coordinates: [72.87, 19.075] },
+        properties: { id: "rain", iconCategory: 4 } },
+      { geometry: { type: "Point", coordinates: [72.87, 19.075] },
+        properties: { id: "lane", iconCategory: 7 } },
+    ]);
+    expect(circles.length).toBeGreaterThan(2);
+    expect(circles.every(c => c.severity === "impassable" && c.id.startsWith("tomtom-closed-"))).toBe(true);
+  });
+  it("ignores missing geometry", async () => {
+    const { incidentClosureHazards } = await import("@/lib/traffic");
+    expect(incidentClosureHazards([{ properties: { iconCategory: 8 } }])).toEqual([]);
+  });
+});

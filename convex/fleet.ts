@@ -98,6 +98,7 @@ export const preAlerts = query({
           hospitalName: hospitalName.get(p.hospitalId) ?? "—",
           etaAt: iso(p.etaAt),
           previousEtaAt: iso(p.previousEtaAt),
+          etaUpdatedAt: iso(p.etaUpdatedAt),
           createdAt: new Date(p.createdAt).toISOString(),
           acknowledgedAt: iso(p.acknowledgedAt),
           acceptedAt: iso(p.acceptedAt),

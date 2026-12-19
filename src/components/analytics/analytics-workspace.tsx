@@ -60,6 +60,9 @@ export function AnalyticsWorkspace({
     lines.push(`hospital_rejections,${data.totals.rejectionCount}`);
     lines.push(`route_changes,${data.totals.routeChangeCount}`);
     lines.push(`matching_runs,${data.totals.matchingRunCount}`);
+    lines.push(`matched_cases,${data.totals.matchedCaseCount}`);
+    lines.push(`unmatched_cases,${data.totals.unmatchedCaseCount}`);
+    lines.push(`cases_without_match_run,${data.totals.casesWithoutMatchRun}`);
     lines.push(`route_snapshots,${data.totals.routeSnapshotCount}`);
     lines.push(`route_snapshots_with_hazards,${data.totals.routeSnapshotHazardCount}`);
     lines.push("");
@@ -281,6 +284,17 @@ export function AnalyticsWorkspace({
         </Card>
       </div>
 
+      <Card className="p-4">
+        <p className="text-[13px] font-semibold text-[var(--color-plum)]">Matching outcomes</p>
+        <p className="mt-1 text-[12px] text-[var(--color-plum-600)]">
+          Latest run per case in the selected period. Cases without a run are included separately.
+        </p>
+        <div className="mt-3 grid grid-cols-3 gap-2">
+          <MiniStat label="Recommended" value={String(data.totals.matchedCaseCount)} />
+          <MiniStat label="No recommendation" value={String(data.totals.unmatchedCaseCount)} />
+          <MiniStat label="No matching run" value={String(data.totals.casesWithoutMatchRun)} />
+        </div>
+      </Card>
       <Card className="p-4">
         <p className="flex items-center gap-1.5 text-[12.5px] font-semibold text-[var(--color-plum)]">
           <Info className="size-3.5" /> Metric definitions &amp; data provenance

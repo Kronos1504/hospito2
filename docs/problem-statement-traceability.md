@@ -22,7 +22,7 @@ Typography identified as **Parkinsans** by overlay against the reference crop
 | Recommend by capability, not distance | Done | `hospital_readiness()`, `match_hospitals()`, `src/lib/matching.ts` |
 | Verify current readiness | Done | Freshness thresholds, `stale` state |
 | Estimate arrival times | Done | OSRM via `src/lib/routing.ts` |
-| Account for traffic and flooding | Done | Active hazard circles add delay to matching ETAs (moderate +2, high +5, impassable +15 min); live traffic when TomTom is configured; when not traffic-aware, a stated peak-hour IST factor and Open-Meteo rainfall factor apply (with a manual monsoon mode fallback). See `src/lib/conditions.ts` |
+| Account for traffic and flooding | Done | Active impassable circles exclude intersecting routed alternatives; moderate and high circles add prototype delays of 2 and 5 minutes; live traffic when TomTom is configured; when not traffic-aware, a stated peak-hour IST factor and Open-Meteo rainfall factor apply (with a manual monsoon mode fallback). See `src/lib/conditions.ts` |
 | Multi-agency coordination (108, private operators, BMC, police) | Done (manual) | `/coordination`: partner directory, shared active incidents, coordination requests with audit trail. Partner APIs are marked not configured |
 | DPDP privacy notice | Done | `/privacy`, linked from the landing footer, login, public view and track view |
 | SDG alignment | Done | "Impact & the UN Sustainable Development Goals" section on the landing page (`/`) |

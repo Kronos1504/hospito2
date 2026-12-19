@@ -128,7 +128,7 @@ export function RoutingWorkspace({
         lon: pin.lon,
         affectedRadiusM: Number(radius) || 250,
       });
-      toast.success("Hazard reported", { description: "Matching ETAs add a delay when a route passes this area." });
+      toast.success("Hazard reported", { description: "Matching checks routes against active hazards. Impassable areas exclude affected routes." });
       setFormOpen(false);
       setTitle("");
       setDescription("");
@@ -175,8 +175,7 @@ export function RoutingWorkspace({
                 provider is configured.
               </>
             )}{" "}
-            Matching adds a hazard delay when the route passes an active hazard circle: moderate +2 min, high +5 min,
-            impassable +15 min.
+            Routes intersecting an impassable circle are excluded. Moderate and high hazards add prototype allowances of 2 and 5 minutes. If no clear route is found, request manual verification.
           </p>
           {conditions && (
             <p className="mt-1.5 max-w-3xl text-[12px] leading-relaxed text-[var(--color-plum-400)]">
@@ -285,10 +284,10 @@ export function RoutingWorkspace({
 
         <div className="space-y-3">
           <Card>
-            <CardHeader title="Active hazards" subtitle={`${active.length} active · delays applied in matching`} />
+            <CardHeader title="Active hazards" subtitle={`${active.length} active · checked during matching`} />
             <div className="max-h-[300px] overflow-y-auto px-2 pb-3">
               {active.length === 0 ? (
-                <EmptyState title="No active hazards" description="Report one to add a hazard delay to matching ETAs." icon={<RouteIcon className="size-6" />} />
+                <EmptyState title="No active hazards" description="Report a hazard to include it in route checks." icon={<RouteIcon className="size-6" />} />
               ) : (
                 <ul className="space-y-1">
                   {active.map((h) => {

@@ -24,4 +24,6 @@ crons.interval(
   {},
 );
 
+crons.interval("check destination readiness", { minutes: 5 }, internal.scheduled.checkDestinationReadiness, {});
+
 export default crons;

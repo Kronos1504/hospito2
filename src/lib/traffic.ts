@@ -1,5 +1,6 @@
 import "server-only";
 import { getPublicConfig } from "@/lib/config";
+import type { HazardCircle } from "@/lib/route-hazards";
 
 /**
  * Real road incidents from the TomTom Traffic API (Mumbai bounding box).
@@ -106,12 +107,50 @@ function firstPoint(coords: unknown): [number, number] | null {
 const FIELDS =
   "{incidents{type,geometry{type,coordinates},properties{id,iconCategory,magnitudeOfDelay,startTime,endTime,from,to,length,delay,roadNumbers,events{description}}}}";
 
-export type LiveIncidentFeed = { incidents: LiveHazard[]; total: number };
+export type LiveIncidentFeed = {
+  incidents: LiveHazard[]; total: number;
+  state: "available" | "not_configured" | "unavailable";
+  closures: HazardCircle[];
+};
+
+/** Approximate reported road-closure lines with small overlapping circles.
+ * These are prototype buffers around provider geometry, not flood predictions.
+ */
+export function incidentClosureHazards(features: TomTomIncidentFeature[]): HazardCircle[] {
+  return features.flatMap((f, index) => {
+    if (f.properties?.iconCategory !== 8) return [];
+    const coords = f.geometry?.coordinates;
+    if (!Array.isArray(coords)) return [];
+    const points: [number, number][] = typeof coords[0] === "number"
+      ? [coords as [number, number]]
+      : coords.filter((p): p is [number, number] =>
+          Array.isArray(p) && Number.isFinite(p[0]) && Number.isFinite(p[1]));
+    if (!points.length || !points.every(p => Number.isFinite(p[0]) && Number.isFinite(p[1]))) return [];
+    const id = f.properties?.id ?? String(index);
+    const title = f.properties?.events?.[0]?.description ?? "Reported road closure";
+    const circles: HazardCircle[] = [];
+    const add = (lon: number, lat: number, radius: number) => circles.push({
+      id: `tomtom-${id}-${circles.length}`, title, severity: "impassable",
+      lat, lon, affected_radius_m: radius,
+    });
+    if (points.length === 1) add(points[0][0], points[0][1], 150);
+    for (let i = 1; i < points.length; i++) {
+      const [ax, ay] = points[i - 1], [bx, by] = points[i];
+      const meters = Math.hypot((bx - ax) * 111320 * Math.cos(ay * Math.PI / 180), (by - ay) * 110570);
+      const steps = Math.max(1, Math.min(100, Math.ceil(meters / 100)));
+      for (let j = 0; j < steps; j++) {
+        const t = (j + 0.5) / steps;
+        add(ax + (bx - ax) * t, ay + (by - ay) * t, Math.max(75, meters / steps / 2 + 25));
+      }
+    }
+    return circles;
+  });
+}
 
 /** Present incidents in the Mumbai bbox plus the full count. Empty on failure. */
 export async function getLiveIncidentFeed(): Promise<LiveIncidentFeed> {
   const key = process.env.TOMTOM_API_KEY;
-  if (!key) return { incidents: [], total: 0 };
+  if (!key) return { incidents: [], total: 0, state: "not_configured", closures: [] };
 
   const { city } = await getPublicConfig();
   const url = new URL("https://api.tomtom.com/traffic/services/5/incidentDetails");
@@ -126,7 +165,7 @@ export async function getLiveIncidentFeed(): Promise<LiveIncidentFeed> {
 
   try {
     const res = await fetch(url, { next: { revalidate: 60 }, signal: AbortSignal.timeout(4000) });
-    if (!res.ok) return { incidents: [], total: 0 };
+    if (!res.ok) return { incidents: [], total: 0, state: "unavailable", closures: [] };
     const json = (await res.json()) as { incidents?: TomTomIncidentFeature[] };
     // Mumbai typically has 500+ live incidents; keep the worst 120 so the map
     // and dispatcher list stay usable, but report the true total.
@@ -138,9 +177,9 @@ export async function getLiveIncidentFeed(): Promise<LiveIncidentFeed> {
           (b.properties?.delay ?? 0) - (a.properties?.delay ?? 0),
       )
       .slice(0, 120);
-    return { incidents: tomtomIncidentsToHazards(worst), total: all.length };
+    return { incidents: tomtomIncidentsToHazards(worst), total: all.length, state: "available", closures: incidentClosureHazards(all) };
   } catch {
-    return { incidents: [], total: 0 };
+    return { incidents: [], total: 0, state: "unavailable", closures: [] };
   }
 }
 

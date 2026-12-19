@@ -14,7 +14,7 @@ export const metadata = { title: "My assignment" };
 
 async function Body() {
   const data = await getCrewAssignment();
-  return <CrewConsole data={data as never} online />;
+  return <CrewConsole data={data as never} />;
 }
 
 export default async function CrewPage() {

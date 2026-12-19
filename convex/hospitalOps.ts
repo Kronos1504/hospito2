@@ -4,6 +4,7 @@ import { ConvexError } from "convex/values";
 import type { Doc, Id } from "./_generated/dataModel";
 import { isHospitalUserOf, requireStaff, type SessionUser } from "./lib/authz";
 import { logHospitalChange } from "./lib/audit";
+import { flagHospitalReassessment } from "./lib/reassessment";
 
 async function assertHospitalEditor(
   ctx: Parameters<typeof logHospitalChange>[0],
@@ -63,6 +64,7 @@ export const updateResource = mutation({
       true,
       args.note,
     );
+    await flagHospitalReassessment(ctx, args.hospitalId);
     return { ok: true };
   },
 });
@@ -148,6 +150,7 @@ export const updateStatus = mutation({
         { status: row.status }, { status: args.status }, "manual", true, args.note,
       );
     }
+    await flagHospitalReassessment(ctx, args.hospitalId);
     return { ok: true };
   },
 });
@@ -175,6 +178,7 @@ export const updateReceivingStatus = mutation({
       ctx, user, args.hospitalId, "hospitals", "receiving_status",
       { status: hospital.receivingStatus }, { status: args.status }, "manual", true, args.note,
     );
+    await flagHospitalReassessment(ctx, args.hospitalId);
     return { ok: true };
   },
 });

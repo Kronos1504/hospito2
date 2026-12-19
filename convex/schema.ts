@@ -467,6 +467,8 @@ export default defineSchema({
     caseNumber: v.string(),
     status: caseStatus,
     previousStatus: v.optional(caseStatus),
+    transferPending: v.optional(v.boolean()),
+    transferFromHospitalId: v.optional(v.id("hospitals")),
     category: emergencyCategory,
     acuity: v.union(
       v.literal("critical"),

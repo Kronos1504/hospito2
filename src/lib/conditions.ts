@@ -81,7 +81,9 @@ async function fetchRainfall(city: CityConfig): Promise<WeatherResult> {
     const json = (await res.json()) as {
       current?: { precipitation?: number; rain?: number };
     };
-    const mm = Number(json.current?.rain ?? json.current?.precipitation ?? 0);
+    const raw = json.current?.rain ?? json.current?.precipitation;
+    if (typeof raw !== "number") throw new Error("Open-Meteo returned no rainfall value");
+    const mm = raw;
     if (!Number.isFinite(mm)) throw new Error("Open-Meteo returned no rainfall value");
     value = { ok: true, rainfallMm: Math.max(0, Math.round(mm * 10) / 10) };
   } catch (err) {
@@ -138,10 +140,10 @@ export async function getEtaConditions(
   if (trafficAware) {
     notes.push("ETA uses live traffic (TomTom). No peak-hour or weather estimate is added.");
   } else {
-    notes.push(`${peak.label} (${peak.window}) adds +${Math.round(peak.factor * 100)}%`);
+    notes.push(`Prototype allowance: ${peak.label} (${peak.window}) +${Math.round(peak.factor * 100)}%`);
     notes.push(
       weatherFactor > 0
-        ? `${weatherLabel} adds +${Math.round(weatherFactor * 100)}% (${source})`
+        ? `Prototype allowance: ${weatherLabel} +${Math.round(weatherFactor * 100)}% (${source}); unvalidated`
         : `${weatherLabel} (${source})`,
     );
   }

@@ -47,6 +47,7 @@ const TRANSITIONS: Record<string, AppRole[]> = {
   "MATCHING>CANCELLED": ["super_admin", "dispatcher"],
   "MATCHING>REQUIRES_REVIEW": ["super_admin", "dispatcher"],
   "HOSPITAL_SELECTED>AMBULANCE_ASSIGNED": ["super_admin", "dispatcher"],
+  "HOSPITAL_SELECTED>EN_ROUTE_TO_HOSPITAL": ["super_admin", "dispatcher", "ambulance_crew"],
   "HOSPITAL_SELECTED>REROUTING": ["super_admin", "dispatcher", "hospital_admin", "hospital_emergency_team"],
   "HOSPITAL_SELECTED>CANCELLED": ["super_admin", "dispatcher"],
   "HOSPITAL_SELECTED>REQUIRES_REVIEW": ["super_admin", "dispatcher"],
@@ -153,6 +154,9 @@ async function applyTransition(
   }
   if (c.status === to) return { ok: true, status: to, unchanged: true };
 
+  if (c.status === "HOSPITAL_SELECTED" && to === "EN_ROUTE_TO_HOSPITAL" && !c.transferPending) {
+    throw new ConvexError("A transfer must be approved before starting transport");
+  }
   const allowed = TRANSITIONS[`${c.status}>${to}`];
   if (!allowed) {
     throw new ConvexError(`Illegal transition ${c.status} -> ${to}`);
@@ -169,6 +173,7 @@ async function applyTransition(
     status: to,
     updatedAt: now,
   };
+  if (to === "EN_ROUTE_TO_HOSPITAL" && c.transferPending) patch.transferPending = false;
   if (to === "REQUIRES_REVIEW") patch.reviewReason = note ?? c.reviewReason;
   if (to === "CANCELLED") patch.cancelReason = note ?? c.cancelReason;
 
@@ -224,15 +229,12 @@ async function applyTransition(
       await ctx.db.patch(i._id, { status: "arrived", updatedAt: now });
     }
     if (c.destinationHospitalId) {
-      const existing = await ctx.db
-        .query("clinicalHandoffs")
-        .withIndex("by_case", (q) => q.eq("caseId", caseId))
-        .unique();
+      const handoffs = await ctx.db.query("clinicalHandoffs")
+        .withIndex("by_case", q => q.eq("caseId", caseId)).collect();
+      const existing = handoffs.find(h => h.hospitalId === c.destinationHospitalId);
       if (existing) {
         await ctx.db.patch(existing._id, {
-          arrivedAt: existing.arrivedAt ?? now,
-          handoffStatus: "in_progress",
-          updatedAt: now,
+          arrivedAt: existing.arrivedAt ?? now, handoffStatus: "in_progress", updatedAt: now,
         });
       } else {
         await ctx.db.insert("clinicalHandoffs", {
@@ -247,10 +249,9 @@ async function applyTransition(
       }
     }
   } else if (to === "HANDOFF_COMPLETED") {
-    const handoff = await ctx.db
-      .query("clinicalHandoffs")
-      .withIndex("by_case", (q) => q.eq("caseId", caseId))
-      .unique();
+    const handoffs = await ctx.db.query("clinicalHandoffs")
+      .withIndex("by_case", q => q.eq("caseId", caseId)).collect();
+    const handoff = handoffs.find(h => h.hospitalId === c.destinationHospitalId);
     if (handoff) {
       await ctx.db.patch(handoff._id, {
         handoffStatus: "completed",
@@ -356,6 +357,16 @@ async function rejectCaseAtHospital(
   if (!c) throw new ConvexError("Case not found");
   assertCaseOpen(c);
   const now = Date.now();
+
+  if (c.status === "ARRIVED") {
+    await insertEvent(ctx, caseId, "hospital_capacity_review", user, undefined, undefined, {
+      hospital_id: hospitalId, reason, missing: missing ?? [],
+    });
+    await applyTransition(ctx, user, caseId, "REQUIRES_REVIEW",
+      `No capacity on arrival: ${reason}. Clinical review required before transfer.`,
+      { hospital_id: hospitalId, missing: missing ?? [] });
+    return;
+  }
 
   const assignments = await ctx.db
     .query("emergencyAssignments")
@@ -725,8 +736,18 @@ export const approveDestination = mutation({
       updatedAt: now,
     });
 
+    const approvedTransfer = c.status === "REQUIRES_REVIEW" && c.arrivedHospitalAt !== undefined
+      && Boolean(c.destinationHospitalId && c.destinationHospitalId !== hospitalId);
+    if (approvedTransfer) {
+      await insertEvent(ctx, caseId, "transfer_destination_approved", user, undefined, undefined, {
+        from_hospital_id: c.destinationHospitalId, to_hospital_id: hospitalId,
+        previous_arrival_at: iso(c.arrivedHospitalAt),
+      });
+    }
     await ctx.db.patch(caseId, {
       destinationHospitalId: hospitalId,
+      ...(approvedTransfer ? { transferPending: true, transferFromHospitalId: c.destinationHospitalId, arrivedHospitalAt: undefined } : {}),
+      reviewReason: undefined,
       destinationApprovedBy: user.userId,
       destinationApprovedAt: now,
       currentEtaAt:
@@ -894,7 +915,7 @@ export const rejectHospital = mutation({
 
     await rejectCaseAtHospital(ctx, user, caseId, hospitalId, reason.trim(), missing);
 
-    return { ok: true, status: "REROUTING" };
+    return { ok: true, status: c.status === "ARRIVED" ? "REQUIRES_REVIEW" : "REROUTING" };
   },
 });
 
@@ -1307,10 +1328,9 @@ export const recordHandoff = mutation({
       throw new ConvexError("Not authorized");
     }
     const now = Date.now();
-    const existing = await ctx.db
-      .query("clinicalHandoffs")
-      .withIndex("by_case", (q) => q.eq("caseId", caseId))
-      .unique();
+    const handoffs = await ctx.db.query("clinicalHandoffs")
+      .withIndex("by_case", q => q.eq("caseId", caseId)).collect();
+    const existing = handoffs.find(h => h.hospitalId === c.destinationHospitalId);
 
     if (existing) {
       await ctx.db.patch(existing._id, {

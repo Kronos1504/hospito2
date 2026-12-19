@@ -32,6 +32,13 @@ export const candidates = query({
         .collect(),
     ]);
 
+    const transferOriginId = c.arrivedHospitalAt !== undefined
+      ? c.destinationHospitalId : c.transferFromHospitalId;
+    const transferOrigin = transferOriginId ? await ctx.db.get(transferOriginId) : null;
+    const origin = transferOrigin
+      ? { lat: transferOrigin.lat, lon: transferOrigin.lon }
+      : { lat: c.lat, lon: c.lon };
+
     const reqs = requirements.map((r) => ({
       key: r.capabilityKey,
       level: r.requirementLevel,
@@ -43,7 +50,7 @@ export const candidates = query({
       .map((h) => ({
         h,
         distanceM: haversineM(
-          { lat: c.lat, lon: c.lon },
+          origin,
           { lat: h.lat, lon: h.lon },
         ),
       }))
@@ -83,7 +90,7 @@ export const candidates = query({
     return {
       case_id: caseId,
       category: c.category,
-      origin: { lat: c.lat, lon: c.lon },
+      origin,
       requirements: reqs,
       radius_m: radiusM,
       candidates: rows,

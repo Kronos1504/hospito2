@@ -118,6 +118,13 @@ export const overview = query({
     const relevantMatchingRuns = matchingRuns.filter(
       (r) => rowIds.has(r.caseId) && r.runAt >= from && r.runAt <= to,
     );
+    // Count each case once using its latest run in the reporting period.
+    const latestRunByCase = new Map<string, (typeof relevantMatchingRuns)[number]>();
+    for (const run of relevantMatchingRuns) {
+      const previous = latestRunByCase.get(run.caseId);
+      if (!previous || run.runAt > previous.runAt) latestRunByCase.set(run.caseId, run);
+    }
+    const unmatchedCases = [...latestRunByCase.values()].filter(r => !r.recommendedHospitalId).length;
     const relevantRouteSnapshots = routeSnapshots.filter(
       (r) => rowIds.has(r.caseId) && r.computedAt >= from && r.computedAt <= to,
     );
@@ -241,6 +248,9 @@ export const overview = query({
         rejectionCount: relevantRejections.length,
         routeChangeCount: relevantRouteChanges.length,
         matchingRunCount: relevantMatchingRuns.length,
+        matchedCaseCount: latestRunByCase.size - unmatchedCases,
+        unmatchedCaseCount: unmatchedCases,
+        casesWithoutMatchRun: rows.length - latestRunByCase.size,
         routeSnapshotCount: relevantRouteSnapshots.length,
         routeSnapshotHazardCount: routeSnapshotsWithHazards,
         hazardDelayCount: hazards.filter(
@@ -277,6 +287,7 @@ export const overview = query({
         { metric: "Handoff time", definition: "Minutes from hospital arrival to handoff being recorded by the receiving team." },
         { metric: "Acknowledgement time", definition: "Minutes from pre-alert sent to the receiving hospital acknowledging it." },
         { metric: "Readiness", definition: "Current level per hospital against the general template. Per-case readiness is computed at match time." },
+        { metric: "Matching outcome", definition: "Each case is counted once by its latest matching run in the period. No recommendation is counted as unmatched; cases without a run are shown separately." },
         { metric: "Matching runs", definition: "Times hospital matching ran for a case in the period. Repeated runs within 30 seconds with the same result are recorded once." },
         { metric: "Route snapshots", definition: "Recorded route estimates for a case leg. Route snapshots with hazards counts snapshots where at least one active hazard affected the ETA." },
       ],
