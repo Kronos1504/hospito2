@@ -1,5 +1,6 @@
 import { internalMutation } from "./_generated/server";
 import { generalReadinessInputs, hospitalReadiness } from "./lib/readiness";
+import { flagHospitalReassessment, monitoredStatus } from "./lib/reassessment";
 
 /** Expires pre-alerts whose ETA has passed or that are older than 12 hours. */
 export const expirePreAlerts = internalMutation({
@@ -103,5 +104,18 @@ export const cleanupExpiredFamilyTokens = internalMutation({
       deleted++;
     }
     return { deleted };
+  },
+});
+
+/** Recheck freshness as well as changes made through the hospital workspace. */
+export const checkDestinationReadiness = internalMutation({
+  args: {},
+  handler: async (ctx) => {
+    const cases = await ctx.db.query("emergencyCases").collect();
+    const hospitals = new Set(cases.filter(c => monitoredStatus(c.status) && c.destinationHospitalId)
+      .map(c => c.destinationHospitalId!));
+    let flagged = 0;
+    for (const hospitalId of hospitals) flagged += await flagHospitalReassessment(ctx, hospitalId);
+    return { flagged };
   },
 });
