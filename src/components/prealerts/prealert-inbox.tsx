@@ -3,6 +3,7 @@
 import { useMemo, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
+import { PreAlertReviewNotice } from "@/components/prealerts/prealert-review-notice";
 import { Bell, Check, CheckCircle2, Clock, Inbox, TriangleAlert, XCircle } from "lucide-react";
 import { toast } from "sonner";
 import { Badge, Button, Card, CardHeader, EmptyState, StatusPill, Textarea } from "@/components/ui";
@@ -182,6 +183,7 @@ export function PreAlertInbox({
                 {sel.ambulanceCallSign && <Badge fg="var(--color-plum-600)" bg="var(--color-tile)">{sel.ambulanceCallSign}</Badge>}
               </div>
 
+              <PreAlertReviewNotice createdAt={sel.createdAt} updatedAt={sel.etaUpdatedAt} active={!["REJECTED", "EXPIRED", "CANCELLED"].includes(sel.status)} />
               {sel.clinicalSummary && (
                 <div className="rounded-[var(--radius-tile)] bg-[var(--color-canvas)] p-3">
                   <p className="text-[10px] font-semibold uppercase tracking-[0.05em] text-[var(--color-plum-400)]">
