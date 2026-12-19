@@ -5,6 +5,8 @@ import type { Id } from "@convex/_generated/dataModel";
 import { serverMutation, serverQuery } from "@/lib/convex/server";
 import { route, haversineKm, estimateMinutes, type RouteAlternative } from "@/lib/routing";
 import { matrix } from "@/lib/matrix";
+import { getLiveIncidentFeed } from "@/lib/traffic";
+import { evaluateRouteHazards, isValidRouteGeometry, type HazardCircle } from "@/lib/route-hazards";
 import { getEtaConditions, conditionMultiplier, type EtaConditions } from "@/lib/conditions";
 
 /**
@@ -64,6 +66,7 @@ export type Candidate = {
   eta_minutes: number | null;
   distance_km: number | null;
   route_available: boolean;
+  route_blocked?: boolean;
   route_geometry?: [number, number][];
   hazard_delay_minutes: number;
   hazards_considered: Array<{ id: string; title: string; severity: string; delay_minutes: number }>;
@@ -87,69 +90,14 @@ export type MatchResult = {
     degraded: boolean;
     error?: string;
     conditions?: EtaConditions;
+    incidentFeed?: "available" | "not_configured" | "unavailable";
   };
   computedAt: string;
   matchingRunId: string | null;
 };
 
-type HazardCircle = {
-  id: string;
-  title: string;
-  severity: string;
-  lat: number;
-  lon: number;
-  affected_radius_m: number;
-};
-
-const HAZARD_DELAY_MINUTES: Record<string, number> = {
-  low: 0,
-  moderate: 2,
-  high: 5,
-  impassable: 15,
-};
-
-/** Distance in km from a point to a line segment (equirectangular projection). */
-function pointToSegmentKm(
-  p: { lat: number; lon: number },
-  a: { lat: number; lon: number },
-  b: { lat: number; lon: number },
-): number {
-  const kx = 111.32 * Math.cos((a.lat * Math.PI) / 180);
-  const ky = 110.57;
-  const ax = a.lon * kx;
-  const ay = a.lat * ky;
-  const bx = b.lon * kx;
-  const by = b.lat * ky;
-  const px = p.lon * kx;
-  const py = p.lat * ky;
-  const dx = bx - ax;
-  const dy = by - ay;
-  const len2 = dx * dx + dy * dy;
-  const t = len2 === 0 ? 0 : Math.max(0, Math.min(1, ((px - ax) * dx + (py - ay) * dy) / len2));
-  const cx = ax + t * dx;
-  const cy = ay + t * dy;
-  return Math.hypot(px - cx, py - cy);
-}
-
-function hazardsOnSegment(
-  origin: { lat: number; lon: number },
-  dest: { lat: number; lon: number },
-  hazards: HazardCircle[],
-): Array<{ id: string; title: string; severity: string; delay_minutes: number }> {
-  const out: Array<{ id: string; title: string; severity: string; delay_minutes: number }> = [];
-  for (const h of hazards) {
-    const delay = HAZARD_DELAY_MINUTES[h.severity] ?? 0;
-    if (delay <= 0) continue;
-    const distanceKm = pointToSegmentKm({ lat: h.lat, lon: h.lon }, origin, dest);
-    if (distanceKm <= h.affected_radius_m / 1000) {
-      out.push({ id: h.id, title: h.title, severity: h.severity, delay_minutes: delay });
-    }
-  }
-  return out;
-}
-
 /**
- * Ranking model — deliberately simple and explainable.
+ * Ranking model â€” deliberately simple and explainable.
  *
  * 1. Hard filter: anything not eligible is excluded from ranking (but still
  *    returned, so the dispatcher can see why the nearest hospital lost).
@@ -198,7 +146,7 @@ function scoreCandidate(c: Candidate): { score: number; reason: string } {
     notes.push("+1 hospital record unverified");
   }
 
-  return { score, reason: notes.join(" · ") };
+  return { score, reason: notes.join(" Â· ") };
 }
 
 export async function matchHospitals(
@@ -224,21 +172,23 @@ export async function matchHospitals(
   };
 
   const origin = raw.origin;
-  const hazards = raw.hazards ?? [];
+  const incidents = await getLiveIncidentFeed();
+  const hazards = [...(raw.hazards ?? []), ...incidents.closures];
 
   let routingDegraded = false;
   let routingError: string | undefined;
   let provider = "osrm_public";
   let trafficAware = false;
+  const providers = new Set<string>();
+  const trafficFlags: boolean[] = [];
 
   // One synchronous matrix call gives live-traffic ETAs for every candidate;
   // route calls remain the fallback for cells the matrix could not process.
-  const cells = await matrix(
+  const cells = hazards.length ? null : await matrix(
     origin,
     raw.candidates.map((c) => ({ lat: c.lat, lon: c.lon })),
   );
-  const anyLiveCell = cells?.some(Boolean) ?? false;
-  const conditions = await getEtaConditions(anyLiveCell);
+  const conditions = await getEtaConditions(false);
   const multiplier = conditionMultiplier(conditions);
   const conditionLabels = conditions.applied
     ? [
@@ -252,65 +202,88 @@ export async function matchHospitals(
     : [];
 
   const enriched: Candidate[] = [];
-  for (let i = 0; i < raw.candidates.length; i++) {
-    const c = raw.candidates[i];
-    const cell = cells?.[i] ?? null;
-    let routeAvailable = false;
-    let km: number;
-    let eta: number;
+  // Bound concurrent routing calls while keeping the candidate order stable.
+  for (let start = 0; start < raw.candidates.length; start += 4) {
+    const batch = await Promise.all(raw.candidates.slice(start, start + 4).map(async (c, offset): Promise<Candidate> => {
+      const i = start + offset;
+      const cell = cells?.[i] ?? null;
+      let routeAvailable = false;
+      let km = haversineKm(origin, { lat: c.lat, lon: c.lon });
+      let eta = estimateMinutes(km);
+      let geometry: [number, number][] | undefined;
+      let impacts: ReturnType<typeof evaluateRouteHazards>["impacts"] = [];
+      let blocked = false;
+      let candidateTrafficAware = false;
 
-    if (cell) {
-      provider = "tomtom_matrix";
-      trafficAware = true;
-      routeAvailable = true;
-      km = cell.distanceM / 1000;
-      eta = Math.max(1, Math.round(cell.durationS / 60));
-    } else {
-      const r = await route(origin, { lat: c.lat, lon: c.lon }, { alternatives: 1, timeoutMs: 5000 });
-      provider = r.provider;
-      trafficAware = trafficAware || r.trafficAware;
-      if (r.degraded) {
-        routingDegraded = true;
-        routingError = r.error;
+      // Matrix summaries have no geometry. Request alternatives when hazards
+      // exist so an impassable circle cannot be bypassed by an ETA penalty.
+      if (cell && hazards.length === 0) {
+        providers.add("tomtom_matrix");
+        candidateTrafficAware = true;
+        routeAvailable = true;
+        km = cell.distanceM / 1000;
+        eta = Math.max(1, Math.round(cell.durationS / 60));
+      } else {
+        const r = await route(origin, { lat: c.lat, lon: c.lon }, { alternatives: 3, timeoutMs: 5000 });
+        providers.add(r.provider);
+        candidateTrafficAware = r.trafficAware && !r.degraded;
+
+        if (r.degraded) {
+          routingDegraded = true;
+          routingError = r.error;
+        }
+        const safe = r.alternatives
+          .map(a => ({ route: a, hazards: evaluateRouteHazards(a.geometry, hazards) }))
+          .filter(a => !a.hazards.blocked && isValidRouteGeometry(a.route.geometry))
+          .sort((a, b) => {
+            const cost = (x: typeof a) => x.route.durationS / 60 + x.hazards.impacts.reduce((sum, h) => sum + h.delay_minutes, 0);
+            return cost(a) - cost(b);
+          })[0];
+        blocked = !safe && hazards.some(h => h.severity === "impassable");
+        if (safe) {
+          routeAvailable = true;
+          geometry = safe.route.geometry;
+          impacts = safe.hazards.impacts;
+          km = safe.route.distanceM / 1000;
+          eta = Math.max(1, Math.round(safe.route.durationS / 60));
+        }
       }
-      const best: RouteAlternative | undefined = r.alternatives[0];
-      routeAvailable = Boolean(best);
-      km = best ? best.distanceM / 1000 : haversineKm(origin, { lat: c.lat, lon: c.lon });
-      eta = best ? Math.max(1, Math.round(best.durationS / 60)) : estimateMinutes(km);
-    }
 
-    // Peak-hour and weather allowance applies only when the ETA is not
-    // already traffic-aware. Both numbers stay visible in the rank reason.
-    let conditionDelay = 0;
-    let appliedConditions: string[] = [];
-    if (!(cell && trafficAware) && conditions.applied) {
-      const adjusted = Math.max(1, Math.round(eta * multiplier));
-      conditionDelay = Math.max(0, adjusted - eta);
-      eta = adjusted;
-      appliedConditions = conditionLabels;
-    }
+      let conditionDelay = 0;
+      let appliedConditions: string[] = [];
+      if (routeAvailable && !candidateTrafficAware && conditions.applied) {
+        const adjusted = Math.max(1, Math.round(eta * multiplier));
+        conditionDelay = Math.max(0, adjusted - eta);
+        eta = adjusted;
+        appliedConditions = conditionLabels;
+      }
+      if (routeAvailable) trafficFlags.push(candidateTrafficAware);
+      const hazardsConsidered = impacts;
+      const hazardDelay = impacts.reduce((sum, h) => sum + h.delay_minutes, 0);
 
-    const hazardsConsidered = hazardsOnSegment(
-      origin,
-      { lat: c.lat, lon: c.lon },
-      hazards,
-    );
-    const hazardDelay = hazardsConsidered.reduce((sum, h) => sum + h.delay_minutes, 0);
-
-    enriched.push({
-      ...c,
-      eta_minutes: Math.round(eta + hazardDelay),
-      distance_km: Math.round(km * 10) / 10,
-      route_available: routeAvailable,
-      hazard_delay_minutes: hazardDelay,
-      hazards_considered: hazardsConsidered,
-      condition_delay_minutes: conditionDelay,
-      conditions_applied: appliedConditions,
-      rank: null,
-      score: null,
-      rank_reason: "",
-    });
+      return {
+        ...c,
+        eta_minutes: routeAvailable ? Math.round(eta + hazardDelay) : null,
+        distance_km: routeAvailable ? Math.round(km * 10) / 10 : null,
+        route_available: routeAvailable,
+        route_blocked: blocked,
+        route_geometry: geometry,
+        eligible: c.eligible && routeAvailable,
+        eligibility: c.eligible && !routeAvailable ? "requires_confirmation" : c.eligibility,
+        hazard_delay_minutes: hazardDelay,
+        hazards_considered: hazardsConsidered,
+        condition_delay_minutes: conditionDelay,
+        conditions_applied: appliedConditions,
+        rank: null,
+        score: null,
+        rank_reason: "",
+      };
+    }));
+    enriched.push(...batch);
   }
+
+  provider = providers.size > 1 ? "mixed" : [...providers][0] ?? "unavailable";
+  trafficAware = trafficFlags.length > 0 && trafficFlags.every(Boolean);
 
   // Rank eligible candidates only.
   const scored = enriched
@@ -327,22 +300,22 @@ export async function matchHospitals(
     s.c.rank_reason = s.reason;
   });
 
-  // The matrix returns summaries, not geometry: fetch one route for the winner.
-  if (opts.withGeometry && scored[0]) {
+  // For a matrix-only winner, fetch geometry only when requested.
+  // No hazard is present in the matrix-only path.
+  if (opts.withGeometry && scored[0] && !scored[0].c.route_geometry) {
     const pick = scored[0].c;
     const r = await route(origin, { lat: pick.lat, lon: pick.lon }, { alternatives: 1, timeoutMs: 5000 });
     const best = r.alternatives[0];
     if (best) pick.route_geometry = best.geometry;
-    if (!trafficAware) {
-      trafficAware = r.trafficAware;
-      provider = r.provider;
-    }
   }
 
   for (const c of enriched) {
-    if (!c.eligible) {
-      c.rank_reason =
-        c.eligibility === "ineligible"
+    if (c.route_blocked) {
+      c.rank_reason = "Excluded: no route verified clear of impassable hazards. Request manual verification.";
+    } else if (!c.eligible) {
+      c.rank_reason = !c.route_available
+        ? "Excluded: route unavailable or clinical eligibility unconfirmed."
+        : c.eligibility === "ineligible"
           ? "Excluded: an essential requirement is not met"
           : "Excluded: essential capacity could not be confirmed";
     }
@@ -418,7 +391,8 @@ export async function matchHospitals(
       trafficAware,
       degraded: routingDegraded,
       error: routingError,
-      conditions: { ...conditions, applied: conditions.applied && !trafficAware },
+      incidentFeed: incidents.state,
+      conditions: { ...conditions, applied: enriched.some(c => c.conditions_applied.length > 0), trafficAware },
     },
     computedAt: new Date().toISOString(),
     matchingRunId,
