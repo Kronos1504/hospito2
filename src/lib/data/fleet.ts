@@ -39,6 +39,7 @@ export type PreAlertInboxRow = {
   hospitalName: string;
   etaAt: string | null;
   previousEtaAt: string | null;
+  etaUpdatedAt: string | null;
   createdAt: string;
   acknowledgedAt: string | null;
   acceptedAt: string | null;

@@ -25,6 +25,9 @@ export type AnalyticsData = {
     rejectionCount: number;
     routeChangeCount: number;
     matchingRunCount: number;
+    matchedCaseCount: number;
+    unmatchedCaseCount: number;
+    casesWithoutMatchRun: number;
     routeSnapshotCount: number;
     routeSnapshotHazardCount: number;
     hazardDelayCount: number;
