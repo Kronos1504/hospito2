@@ -24,6 +24,7 @@ import type * as lib_audit from "../lib/audit.js";
 import type * as lib_authz from "../lib/authz.js";
 import type * as lib_geo from "../lib/geo.js";
 import type * as lib_readiness from "../lib/readiness.js";
+import type * as lib_reassessment from "../lib/reassessment.js";
 import type * as lifecycle from "../lifecycle.js";
 import type * as matching from "../matching.js";
 import type * as scheduled from "../scheduled.js";
@@ -53,6 +54,7 @@ declare const fullApi: ApiFromModules<{
   "lib/authz": typeof lib_authz;
   "lib/geo": typeof lib_geo;
   "lib/readiness": typeof lib_readiness;
+  "lib/reassessment": typeof lib_reassessment;
   lifecycle: typeof lifecycle;
   matching: typeof matching;
   scheduled: typeof scheduled;

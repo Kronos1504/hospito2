@@ -64,9 +64,9 @@ npm run dev                  # http://localhost:3000
 ### Environment
 
 ```bash
-CONVEX_DEPLOYMENT=dev:rare-weasel-688
-NEXT_PUBLIC_CONVEX_URL=https://rare-weasel-688.convex.cloud
-NEXT_PUBLIC_CONVEX_SITE_URL=https://rare-weasel-688.convex.site
+CONVEX_DEPLOYMENT=dev:precise-grasshopper-785
+NEXT_PUBLIC_CONVEX_URL=https://precise-grasshopper-785.convex.cloud
+NEXT_PUBLIC_CONVEX_SITE_URL=https://precise-grasshopper-785.convex.site
 
 # Optional: demo password prefill on /login (never commit a real secret)
 NEXT_PUBLIC_DEMO_PASSWORD=
@@ -306,8 +306,8 @@ Render environment variables (already declared in `render.yaml`; public values,
 not secrets):
 
 ```bash
-NEXT_PUBLIC_CONVEX_URL=https://adorable-caribou-832.convex.cloud
-NEXT_PUBLIC_CONVEX_SITE_URL=https://adorable-caribou-832.convex.site
+NEXT_PUBLIC_CONVEX_URL=https://precise-grasshopper-785.convex.cloud
+NEXT_PUBLIC_CONVEX_SITE_URL=https://precise-grasshopper-785.convex.site
 NEXT_PUBLIC_DEMO_PASSWORD=HospitoDemo2026   # optional demo sign-in prefill
 TOMTOM_API_KEY=                             # optional live traffic (not required)
 ```
@@ -316,21 +316,23 @@ TOMTOM_API_KEY=                             # optional live traffic (not require
 
 - **CI** (`.github/workflows/ci.yml`) runs on pushes and pull requests: build,
   typecheck, lint and unit tests.
-- **Production deploy** (`.github/workflows/deploy.yml`) runs on `main` and
-  deploys the Convex functions and the Next.js app to Vercel when the repository
-  secrets below are configured. Unset secrets are skipped with a notice.
+- **Auto-deploy** (`.github/workflows/deploy.yml`) runs on every push to `main`:
+  the `convex` job runs `npx convex deploy`, pushing schema, indexes, functions
+  and components to the linked deployment (`precise-grasshopper-785`). The
+  `vercel` job deploys the Next.js app when the Vercel secrets below are set;
+  unset secrets are skipped with a notice.
 
 | GitHub secret | Used for |
 |---|---|
-| `CONVEX_DEPLOY_KEY` | `npx convex deploy` (use a **production** deploy key) |
+| `CONVEX_DEPLOY_KEY` | `npx convex deploy` (a `dev:` key deploys the dev deployment; a `prod:` key deploys a production deployment) |
 | `VERCEL_TOKEN` | Vercel CLI authentication |
 | `VERCEL_ORG_ID`, `VERCEL_PROJECT_ID` | Target Vercel project |
 
 Vercel project environment variables:
 
 ```bash
-NEXT_PUBLIC_CONVEX_URL=https://rare-weasel-688.convex.cloud
-NEXT_PUBLIC_CONVEX_SITE_URL=https://rare-weasel-688.convex.site
+NEXT_PUBLIC_CONVEX_URL=https://precise-grasshopper-785.convex.cloud
+NEXT_PUBLIC_CONVEX_SITE_URL=https://precise-grasshopper-785.convex.site
 # optional
 TOMTOM_API_KEY=
 NEXT_PUBLIC_DEMO_PASSWORD=
@@ -342,10 +344,12 @@ Also set `SITE_URL` on the Convex production deployment to the deployed origin:
 npx convex env set SITE_URL https://your-app.vercel.app --prod
 ```
 
-The product is named **Hospito**. The Convex project slug (`golden-hour`), the
-deployment name (`rare-weasel-688`) and the seeded demo emails
-(`@goldenhour.demo`) keep their original identifiers so existing data and logins
-continue to work.
+The product is named **Hospito**. The seeded demo emails (`@goldenhour.demo`)
+keep their original identifiers so existing logins continue to work. The app is
+currently linked to the Convex dev deployment `precise-grasshopper-785`
+(`https://precise-grasshopper-785.convex.cloud`,
+`https://precise-grasshopper-785.convex.site`); demo accounts are seeded with
+the `NEXT_PUBLIC_DEMO_PASSWORD` value (`HospitoDemo2026`).
 
 Secrets never live in the repository: `.env.local` is gitignored and only
 `.env.example` (placeholders) is committed.

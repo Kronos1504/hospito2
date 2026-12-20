@@ -12,9 +12,9 @@ services:
     envVars:
       # Public Convex deployment (not secrets — also committed in .env.production).
       - key: NEXT_PUBLIC_CONVEX_URL
-        value: https://adorable-caribou-832.convex.cloud
+        value: https://precise-grasshopper-785.convex.cloud
       - key: NEXT_PUBLIC_CONVEX_SITE_URL
-        value: https://adorable-caribou-832.convex.site
+        value: https://precise-grasshopper-785.convex.site
       # Pre-fills the demo sign-in on /login (public, demo builds only).
       - key: NEXT_PUBLIC_DEMO_PASSWORD
         value: HospitoDemo2026
