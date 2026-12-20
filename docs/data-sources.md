@@ -19,9 +19,42 @@ alignment could not be loaded, it is reported as pending rather than approximate
 
 Attribution: "© OpenStreetMap contributors" appears on every map and in the footer.
 
-### OSRM (router.project-osrm.org)
-Real road-network routing with alternatives. **Not traffic-aware.** The product
-states this on the command center, the case workspace and the routing module.
+### OSRM (router.project-osrm.org) — no API key
+Real road-network routing with alternatives (`/route`) and travel-time matrices
+(`/table`, up to 100 coordinates). **Not traffic-aware.** The product states this
+on the command center, the case workspace and the routing module. Used for
+hospital matching, ambulance scene ETAs and route geometry when no live-traffic
+key is configured. `OSRM_BASE_URL` can point at a self-hosted OSRM.
+
+### Valhalla (valhalla1.openstreetmap.de) — no API key
+Open-source routing engine on OSM data, used as the keyless fallback when OSRM
+is unavailable: `/route` (precision-6 polyline decoded to `[lon, lat]`),
+`/sources_to_targets` matrices, and `/isochrone` for the 15-minute drive area on
+the case map. **Not traffic-aware.** `VALHALLA_BASE_URL` can point at a
+self-hosted Valhalla.
+
+### Mapbox (optional, free tier) — `MAPBOX_ACCESS_TOKEN`
+`driving-traffic` Directions and Matrix APIs (current + historic traffic).
+Used for traffic-aware route geometry, hospital-matching matrices and ambulance
+scene ETAs when TomTom is not configured or fails. Free tier: 100k
+Directions requests and 100k Matrix elements per month. The token stays
+server-side.
+
+### TomTom (optional, free tier) — `TOMTOM_API_KEY`
+Routing API (`traffic=true`), Matrix Routing v2 (live traffic), traffic
+incidents, traffic-flow tiles, Reachable Range and search/reverse geocoding.
+Free tier: 2,500 requests/day. First choice when configured; Mapbox, OSRM and
+Valhalla are the fallbacks.
+
+### Ambulance scene ETAs
+Computed server-side when a dispatcher opens an open case: `ambulanceSceneEtas()`
+makes one matrix call from the available ambulances' stored coordinates to the
+incident. Traffic-aware with TomTom or Mapbox; otherwise OSRM/Valhalla road
+durations get the peak/weather allowance below. Results are shown per vehicle
+("Scene ETA N min · X km") and passed to `assignAmbulance`, which stores
+`etaToSceneMinutes` and `sceneEtaAt`. Ambulance coordinates themselves are
+simulated (seeded). If no provider returns a cell, the row says "Scene ETA
+unavailable" rather than showing a straight-line guess.
 
 ### Nominatim
 Address search, proxied server-side with an identifying User-Agent and a 3-second
@@ -36,7 +69,8 @@ If the feed fails, the manual `monsoon_mode` setting adds a stated 25% allowance
 it is on; otherwise no weather allowance is added.
 
 ### Peak-hour estimate (not an external source)
-When the route is not traffic-aware, matching also applies a fixed IST clock factor:
+When the route is not traffic-aware (no TomTom or Mapbox key, or the key failed),
+matching and ambulance scene ETAs apply a fixed IST clock factor:
 08:00–11:00 +30%, 17:00–21:00 +40%, other 07:00–23:00 +10%, night 0%. The factor is
 shown on each candidate ("+N min peak/weather") and in the rank reason. Traffic-aware
 routes (TomTom configured) get no factor because live traffic already includes it.
@@ -84,7 +118,8 @@ to `hospital_update_log` with the previous value, the actor and a reason.
 
 | Integration | Status | Consequence |
 |---|---|---|
-| Live traffic provider | `not_configured` | ETAs are road-network estimates plus the stated peak-hour and weather allowance |
+| Live traffic provider (`TOMTOM_API_KEY`, `MAPBOX_ACCESS_TOKEN`) | `not_configured` | ETAs are OSRM/Valhalla road-network estimates plus the stated peak-hour and weather allowance; the 15-minute area is a Valhalla isochrone |
+| Mapbox traffic incidents / flow tiles | `not_configured` | Incidents and flow tiles remain TomTom-only; Mapbox supplies routing and matrices |
 | Hospital system (HL7/FHIR) feed | `not_configured` | Capacity is simulated or manual |
 | SMS provider | `not_configured` | In-app notifications only |
 | Email provider | `not_configured` | In-app notifications only |

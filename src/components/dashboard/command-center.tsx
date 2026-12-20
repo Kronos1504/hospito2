@@ -489,7 +489,7 @@ export function CommandCenter({
 
       <p className="pb-2 text-[11px] text-[var(--color-plum-400)]">
         Generated {clockTime(data.generatedAt)} IST · hospital capacity is simulated for this demonstration ·
-        {trafficAware ? " routing is live traffic-aware via TomTom" : " routing is road-network based and not traffic-aware"}
+        {trafficAware ? " routing is live traffic-aware via TomTom/Mapbox" : " routing is road-network based and not traffic-aware"}
       </p>
     </div>
   );

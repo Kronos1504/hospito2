@@ -1,4 +1,5 @@
 import { LandingExperience } from "@/components/landing/landing-experience";
+import { hasLiveTraffic } from "@/lib/providers";
 
 export const metadata = {
   title: "Hospito · The right hospital, the fastest way",
@@ -7,5 +8,5 @@ export const metadata = {
 };
 
 export default function HomePage() {
-  return <LandingExperience trafficAware={Boolean(process.env.TOMTOM_API_KEY)} />;
+  return <LandingExperience trafficAware={hasLiveTraffic()} />;
 }

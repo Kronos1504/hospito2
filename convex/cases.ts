@@ -452,6 +452,8 @@ export const availableAmbulances = query({
         base_name: a.baseName ?? null,
         gps_status: a.gpsStatus,
         last_location_at: iso(a.lastLocationAt),
+        lat: a.lastLat ?? a.baseLat ?? null,
+        lon: a.lastLon ?? a.baseLon ?? null,
         equipment: a.equipment,
       }));
   },

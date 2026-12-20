@@ -171,8 +171,8 @@ export function RoutingWorkspace({
               <>ETAs use live traffic-aware road routing.</>
             ) : (
               <>
-                ETAs come from the OSRM road network and are <strong>not traffic-aware</strong> — no live traffic
-                provider is configured.
+                ETAs come from the public road network (OSRM/Valhalla) and are <strong>not traffic-aware</strong> — no
+                live traffic provider is configured.
               </>
             )}{" "}
             Routes intersecting an impassable circle are excluded. Moderate and high hazards add prototype allowances of 2 and 5 minutes. If no clear route is found, request manual verification.
@@ -258,7 +258,11 @@ export function RoutingWorkspace({
             subtitle="Arterial corridors shown as dashed lines (real OSM geometry)"
             action={
               <Badge fg={trafficAware ? "#43866A" : "#D69A45"} bg={trafficAware ? "#E6F1EC" : "#FBF3E6"}>
-                {trafficAware ? `Live TomTom feed · ${liveCount} shown` : "No live traffic feed"}
+                {trafficAware
+                  ? liveCount > 0
+                    ? `Live traffic-aware routing · ${liveCount} TomTom incidents`
+                    : "Live traffic-aware routing"
+                  : "No live traffic feed"}
               </Badge>
             }
           />

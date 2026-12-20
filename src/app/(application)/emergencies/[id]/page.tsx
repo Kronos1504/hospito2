@@ -8,6 +8,7 @@ import {
   getCaseVitals, getCaseFamilyLinks, getCaseMatchingRuns,
 } from "@/lib/data/case";
 import { matchHospitals } from "@/lib/matching";
+import { ambulanceSceneEtas } from "@/lib/ambulance-eta";
 import { CaseWorkspace } from "@/components/emergency/case-workspace";
 import { Skeleton } from "@/components/ui";
 import { api } from "@convex/_generated/api";
@@ -47,14 +48,16 @@ async function CaseBody({ caseId }: { caseId: string }) {
 
   // Matching runs live for open cases; closed cases show their recorded decisions.
   const isOpen = !["CLOSED", "CANCELLED"].includes(detail.status);
-  let match = null;
-  if (isOpen) {
-    try {
-      match = await matchHospitals(caseId, { radiusM: 12000, limit: 10, withGeometry: true });
-    } catch {
-      match = null;
-    }
-  }
+  // Ambulance scene ETAs come from one free-provider matrix call (traffic-aware
+  // when TomTom or Mapbox is configured, road network otherwise).
+  const [match, ambulanceEtas] = await Promise.all([
+    isOpen
+      ? matchHospitals(caseId, { radiusM: 12000, limit: 10, withGeometry: true }).catch(() => null)
+      : Promise.resolve(null),
+    canDispatchUser && detail.lat !== null && detail.lon !== null
+      ? ambulanceSceneEtas({ lat: detail.lat, lon: detail.lon }, ambulances)
+      : Promise.resolve(null),
+  ]);
 
   // Hospital name for the pre-alert panel
   let hospitalName: string | null = null;
@@ -78,6 +81,7 @@ async function CaseBody({ caseId }: { caseId: string }) {
       ambulanceAssignments={assignments.ambulanceAssignments as never}
       handoff={assignments.handoff as never}
       ambulances={ambulances}
+      ambulanceEtas={ambulanceEtas}
       canDispatch={canDispatchUser}
       canHospital={canHospitalUser}
       hospitalName={hospitalName}

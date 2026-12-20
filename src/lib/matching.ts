@@ -3,7 +3,7 @@ import { connection } from "next/server";
 import { api } from "@convex/_generated/api";
 import type { Id } from "@convex/_generated/dataModel";
 import { serverMutation, serverQuery } from "@/lib/convex/server";
-import { route, haversineKm, estimateMinutes, type RouteAlternative } from "@/lib/routing";
+import { route, haversineKm, estimateMinutes } from "@/lib/routing";
 import { matrix } from "@/lib/matrix";
 import { getLiveIncidentFeed } from "@/lib/traffic";
 import { evaluateRouteHazards, isValidRouteGeometry, type HazardCircle } from "@/lib/route-hazards";
@@ -182,12 +182,14 @@ export async function matchHospitals(
   const providers = new Set<string>();
   const trafficFlags: boolean[] = [];
 
-  // One synchronous matrix call gives live-traffic ETAs for every candidate;
-  // route calls remain the fallback for cells the matrix could not process.
-  const cells = hazards.length ? null : await matrix(
-    origin,
+  // One matrix call gives ETAs for every candidate (live traffic when TomTom
+  // or Mapbox is configured, otherwise road network); route calls remain the
+  // fallback for cells the matrix could not process.
+  const matrixResult = hazards.length ? null : await matrix(
+    [origin],
     raw.candidates.map((c) => ({ lat: c.lat, lon: c.lon })),
   );
+  const cells = matrixResult?.cells[0] ?? null;
   const conditions = await getEtaConditions(false);
   const multiplier = conditionMultiplier(conditions);
   const conditionLabels = conditions.applied
@@ -217,9 +219,9 @@ export async function matchHospitals(
 
       // Matrix summaries have no geometry. Request alternatives when hazards
       // exist so an impassable circle cannot be bypassed by an ETA penalty.
-      if (cell && hazards.length === 0) {
-        providers.add("tomtom_matrix");
-        candidateTrafficAware = true;
+      if (cell && matrixResult && hazards.length === 0) {
+        providers.add(matrixResult.provider);
+        candidateTrafficAware = matrixResult.trafficAware;
         routeAvailable = true;
         km = cell.distanceM / 1000;
         eta = Math.max(1, Math.round(cell.durationS / 60));

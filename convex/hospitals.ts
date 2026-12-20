@@ -7,6 +7,7 @@ import {
   type SessionUser,
 } from "./lib/authz";
 import { generalReadinessInputs, hospitalReadiness } from "./lib/readiness";
+import { buildPublicActivity, buildPublicAnalytics } from "./lib/publicAnalytics";
 
 const iso = (ms: number | undefined | null) =>
   ms === undefined || ms === null ? null : new Date(ms).toISOString();
@@ -295,7 +296,9 @@ export const profile = query({
 
 /**
  * Public, read-only network snapshot. Returns no patient identity, clinical
- * notes, case numbers, crew details or precise incident coordinates.
+ * notes, case numbers, crew details or precise incident coordinates; analytics
+ * are aggregate counts/medians and the activity feed carries only timestamps,
+ * general areas and public facility/vehicle call signs.
  */
 export const publicNetwork = query({
   args: {},
@@ -314,6 +317,8 @@ export const publicNetwork = query({
     const activeHospitals = hospitals.filter((h) => h.isActive);
     const resourceByHospital = new Map(resources.map((r) => [r.hospitalId, r]));
     const hospitalName = new Map(hospitals.map((h) => [h._id, h.shortName ?? h.name]));
+    const ambulanceCode = new Map(ambulances.map((a) => [a._id, a.callSign]));
+    const nowMs = Date.now();
 
     const hospitalRows = [];
     for (const h of activeHospitals) {
@@ -365,10 +370,16 @@ export const publicNetwork = query({
       hospitalName: c.destinationHospitalId
         ? hospitalName.get(c.destinationHospitalId) ?? null
         : null,
+      ambulanceCode: c.currentAmbulanceId
+        ? ambulanceCode.get(c.currentAmbulanceId) ?? null
+        : null,
       etaAt: iso(c.currentEtaAt),
       createdAt: new Date(c.createdAt).toISOString(),
       provenance: c.provenance,
     }));
+
+    const analytics = buildPublicAnalytics(cases, nowMs);
+    const activity = buildPublicActivity(cases, hospitalName, ambulanceCode, nowMs);
 
     return {
       generatedAt: new Date().toISOString(),
@@ -376,6 +387,8 @@ export const publicNetwork = query({
       fleet,
       activeCases,
       activeCount: activeCaseRows.length,
+      analytics,
+      activity,
     };
   },
 });
