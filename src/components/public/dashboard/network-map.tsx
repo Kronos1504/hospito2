@@ -24,14 +24,18 @@ export type MapKindFilter = { hospital: boolean; ambulance: boolean; emergency: 
 
 const STYLE_URL = "https://tiles.openfreemap.org/styles/dark";
 
-// Two shared workers so the dashboard map and the full-map overlay do not
-// queue every tile behind a single worker. Must be set before the first map.
+// MapLibre loads vector tiles one at a time per worker, so a handful of
+// workers is what makes zoomed-in 3D tiles arrive quickly. Must be set before
+// the first map is created.
 if (typeof window !== "undefined") {
-  maplibregl.setWorkerCount(2);
+  maplibregl.setWorkerCount(6);
 }
-const INITIAL_PITCH = 42;
-const INITIAL_BEARING = -16;
+const INITIAL_PITCH = 55;
+const INITIAL_BEARING = -20;
 const FIT_3D_ZOOM_OFFSET = 0.15;
+/** Opening 3D city view: South Mumbai (Fort–Marine Drive–CSMT) at building scale. */
+const CITY_VIEW = { center: [72.834, 18.945] as [number, number], zoom: 14.2 };
+const OVERVIEW_ZOOM_LIMIT = 11.5;
 
 /** Navy recolour applied to the OpenFreeMap dark basemap after load. */
 const RECOLOR: Array<["background-color" | "fill-color" | "line-color" | "text-color", string, string]> = [
@@ -239,7 +243,7 @@ function decorateMap(instance: MapLibreMap, threeD: boolean, layers: Record<Laye
       type: "fill-extrusion",
       source: "openmaptiles",
       "source-layer": "building",
-      minzoom: 12.4,
+      minzoom: 12.2,
       layout: { visibility: threeD ? "visible" : "none" },
       paint: {
         "fill-extrusion-color": [
@@ -259,10 +263,10 @@ function decorateMap(instance: MapLibreMap, threeD: boolean, layers: Record<Laye
           "interpolate",
           ["linear"],
           ["zoom"],
-          12.4,
+          12.2,
           0,
-          13.8,
-          ["*", 1.7, ["coalesce", ["get", "render_height"], ["get", "height"], 8]],
+          13.0,
+          ["*", 1.8, ["coalesce", ["get", "render_height"], ["get", "height"], 8]],
         ],
         "fill-extrusion-base": ["coalesce", ["get", "render_min_height"], ["get", "min_height"], 0],
         "fill-extrusion-opacity": 0.92,
@@ -384,7 +388,7 @@ export function NetworkMap({
   showLegend = true,
   default3d = true,
   showLayerPanel = false,
-  focusZoom = 14.8,
+  focusZoom = 14.6,
 }: {
   hospitals: PublicHospital[];
   ambulances: PublicAmbulance[];
@@ -490,18 +494,27 @@ export function NetworkMap({
         }
         decorateMap(instance, is3dRef.current, layersRef.current);
 
-        // Fit Mumbai in 2D, then tilt into the default 3D perspective.
-        instance.fitBounds(MUMBAI_VIEW_BOUNDS, { padding: 20, duration: 0 });
-        const c = instance.getCenter();
-        const baseZoom = instance.getZoom();
-        homeRef.current = { center: [c.lng, c.lat], zoom: baseZoom };
-        if (is3dRef.current) {
-          instance.jumpTo({
-            center: c,
-            zoom: baseZoom - FIT_3D_ZOOM_OFFSET,
-            pitch: INITIAL_PITCH,
-            bearing: INITIAL_BEARING,
-          });
+        // Measure the full-Mumbai overview for the reset button without moving
+        // the camera, then open on the 3D city view where buildings and street
+        // detail are visible immediately.
+        const overview = instance.cameraForBounds(MUMBAI_VIEW_BOUNDS, { padding: 20, bearing: 0 });
+        if (overview?.center && typeof overview.zoom === "number") {
+          const oc = maplibregl.LngLat.convert(overview.center);
+          homeRef.current = { center: [oc.lng, oc.lat], zoom: overview.zoom };
+          if (is3dRef.current) {
+            instance.jumpTo({
+              center: CITY_VIEW.center,
+              zoom: CITY_VIEW.zoom,
+              pitch: INITIAL_PITCH,
+              bearing: INITIAL_BEARING,
+            });
+          } else {
+            instance.jumpTo({ center: oc, zoom: overview.zoom, pitch: 0, bearing: 0 });
+          }
+        } else {
+          instance.fitBounds(MUMBAI_VIEW_BOUNDS, { padding: 20, duration: 0 });
+          const c = instance.getCenter();
+          homeRef.current = { center: [c.lng, c.lat], zoom: instance.getZoom() };
         }
         setReady(true);
       });
@@ -704,17 +717,30 @@ export function NetworkMap({
     });
   };
 
+  // Toggles between the full-Mumbai overview and the close 3D city view.
   const resetView = () => {
     const map = mapRef.current;
     if (!map) return;
     const home = homeRef.current;
     const threeD = is3dRef.current;
+    if (map.getZoom() < OVERVIEW_ZOOM_LIMIT) {
+      map.flyTo({
+        center: CITY_VIEW.center,
+        zoom: CITY_VIEW.zoom,
+        pitch: threeD ? INITIAL_PITCH : 0,
+        bearing: threeD ? INITIAL_BEARING : 0,
+        speed: 1.2,
+        curve: 1.35,
+        duration: 1400,
+      });
+      return;
+    }
     map.easeTo({
       center: home?.center ?? [72.955, 19.06],
       zoom: (home?.zoom ?? 10.2) - (threeD ? FIT_3D_ZOOM_OFFSET : 0),
-      pitch: threeD ? INITIAL_PITCH : 0,
-      bearing: threeD ? INITIAL_BEARING : 0,
-      duration: 800,
+      pitch: threeD ? 42 : 0,
+      bearing: threeD ? -16 : 0,
+      duration: 900,
     });
   };
 
@@ -805,8 +831,8 @@ export function NetworkMap({
         <button
           type="button"
           onClick={resetView}
-          aria-label="Reset map view to Mumbai"
-          title="Reset view"
+          aria-label="Toggle full Mumbai overview and 3D city view"
+          title="Toggle full Mumbai / 3D city view"
           className={controlClass}
         >
           <LocateFixed className="size-4" />

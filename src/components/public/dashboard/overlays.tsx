@@ -134,7 +134,7 @@ export function FullMapOverlay({
             onSelect={onSelect}
             className="h-full w-full"
             showLayerPanel
-            focusZoom={15}
+            focusZoom={14.8}
           />
 
           {/* Filters */}
