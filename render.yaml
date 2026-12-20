@@ -1,0 +1,20 @@
+services:
+  - type: web
+    name: hospito2
+    runtime: node
+    plan: free
+    region: singapore
+    branch: main
+    autoDeploy: true
+    buildCommand: npm ci --include=dev && npm run build
+    startCommand: npm run start -- -H 0.0.0.0 -p ${PORT:-10000}
+    healthCheckPath: /
+    envVars:
+      # Public Convex deployment (not secrets — also committed in .env.production).
+      - key: NEXT_PUBLIC_CONVEX_URL
+        value: https://adorable-caribou-832.convex.cloud
+      - key: NEXT_PUBLIC_CONVEX_SITE_URL
+        value: https://adorable-caribou-832.convex.site
+      # Pre-fills the demo sign-in on /login (public, demo builds only).
+      - key: NEXT_PUBLIC_DEMO_PASSWORD
+        value: HospitoDemo2026

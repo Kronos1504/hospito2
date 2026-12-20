@@ -287,6 +287,33 @@ scripts/                 seed generation, demo password rotation
 
 ## Deployment
 
+### Render (Blueprint)
+
+`render.yaml` at the repo root defines a Node web service (`hospito2`, free plan,
+Singapore region) that builds with `npm ci --include=dev && npm run build` and
+starts with `next start -H 0.0.0.0 -p $PORT`. `.node-version` pins Node 24.22.1.
+
+1. In Render: **New → Blueprint**, pick this repository and apply `render.yaml`.
+2. Or create a **Web Service** manually with the same build/start commands and
+   the environment variables below.
+3. Optionally set `SITE_URL` on the Convex deployment to the Render URL:
+
+```bash
+npx convex env set SITE_URL https://<your-service>.onrender.com --prod
+```
+
+Render environment variables (already declared in `render.yaml`; public values,
+not secrets):
+
+```bash
+NEXT_PUBLIC_CONVEX_URL=https://adorable-caribou-832.convex.cloud
+NEXT_PUBLIC_CONVEX_SITE_URL=https://adorable-caribou-832.convex.site
+NEXT_PUBLIC_DEMO_PASSWORD=HospitoDemo2026   # optional demo sign-in prefill
+TOMTOM_API_KEY=                             # optional live traffic (not required)
+```
+
+### Vercel / GitHub Actions
+
 - **CI** (`.github/workflows/ci.yml`) runs on pushes and pull requests: build,
   typecheck, lint and unit tests.
 - **Production deploy** (`.github/workflows/deploy.yml`) runs on `main` and
