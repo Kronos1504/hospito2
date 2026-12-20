@@ -141,7 +141,7 @@ export function PublicDashboard({ data }: { data: DashboardData }) {
             <PanelHeader
               icon={<MapPin className="size-4" />}
               title="Mumbai Emergency Network Map"
-              subtitle="Hospitals, ambulances & active emergencies across Mumbai"
+              subtitle="Interactive 3D view · hospitals, ambulances & active emergencies"
               action={
                 <>
                   <SimulatedBadge className="hidden sm:inline-flex" />

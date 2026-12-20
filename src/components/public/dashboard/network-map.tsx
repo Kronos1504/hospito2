@@ -1,15 +1,16 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import * as maplibregl from "maplibre-gl";
-import type { Map as MapLibreMap } from "maplibre-gl";
+import type { GeoJSONSource, Map as MapLibreMap } from "maplibre-gl";
 import "maplibre-gl/dist/maplibre-gl.css";
-import { LocateFixed, Minus, Plus } from "lucide-react";
+import { Cuboid, Layers, LocateFixed, Minus, Plus } from "lucide-react";
 
 import {
   AMBULANCE_STATUS_META,
   HOSPITAL_STATUS_META,
   MUMBAI_VIEW_BOUNDS,
+  buildIncidentRoutes,
   type HospitalStatus,
   type PublicAmbulance,
   type PublicEmergency,
@@ -23,35 +24,80 @@ export type MapKindFilter = { hospital: boolean; ambulance: boolean; emergency: 
 
 const STYLE_URL = "https://tiles.openfreemap.org/styles/dark";
 
+// Two shared workers so the dashboard map and the full-map overlay do not
+// queue every tile behind a single worker. Must be set before the first map.
+if (typeof window !== "undefined") {
+  maplibregl.setWorkerCount(2);
+}
+const INITIAL_PITCH = 42;
+const INITIAL_BEARING = -16;
+const FIT_3D_ZOOM_OFFSET = 0.15;
+
 /** Navy recolour applied to the OpenFreeMap dark basemap after load. */
 const RECOLOR: Array<["background-color" | "fill-color" | "line-color" | "text-color", string, string]> = [
-  ["background-color", "background", "#071224"],
-  ["fill-color", "water", "#0b2545"],
-  ["line-color", "waterway", "#0b2545"],
-  ["fill-color", "landcover_wood", "#0b2136"],
-  ["fill-color", "landuse_park", "#0b2136"],
+  ["background-color", "background", "#061224"],
+  ["fill-color", "water", "#0a2342"],
+  ["line-color", "waterway", "#0f2f5c"],
+  ["fill-color", "landcover_wood", "#0a2233"],
+  ["fill-color", "landuse_park", "#0b2433"],
   ["fill-color", "landuse_residential", "#0a1a2f"],
-  ["fill-color", "building", "#0a1a30"],
-  ["line-color", "highway_path", "#16304f"],
-  ["line-color", "highway_minor", "#16304f"],
-  ["line-color", "highway_major_casing", "rgba(37,99,235,0.28)"],
-  ["line-color", "highway_major_inner", "#1c3c66"],
-  ["line-color", "highway_major_subtle", "#1c3c66"],
-  ["line-color", "highway_motorway_casing", "rgba(59,130,246,0.35)"],
-  ["line-color", "highway_motorway_inner", "#2b5c96"],
-  ["line-color", "highway_motorway_subtle", "#1c3c66"],
-  ["line-color", "railway", "#16304f"],
-  ["line-color", "railway_minor", "#16304f"],
-  ["line-color", "railway_transit", "#16304f"],
+  ["fill-color", "building", "#0c1f3a"],
+  ["line-color", "highway_path", "#14304f"],
+  ["line-color", "highway_minor", "#17365c"],
+  ["line-color", "highway_major_casing", "rgba(37,99,235,0.30)"],
+  ["line-color", "highway_major_inner", "#1d4373"],
+  ["line-color", "highway_major_subtle", "#1d4373"],
+  ["line-color", "highway_motorway_casing", "rgba(56,189,248,0.34)"],
+  ["line-color", "highway_motorway_inner", "#2d68ab"],
+  ["line-color", "highway_motorway_subtle", "#1d4373"],
+  ["line-color", "railway", "#17365c"],
+  ["line-color", "railway_minor", "#17365c"],
+  ["line-color", "railway_transit", "#17365c"],
+  ["line-color", "boundary_state", "rgba(96,165,250,0.20)"],
+  ["line-color", "boundary_country_z0-4", "rgba(96,165,250,0.26)"],
+  ["line-color", "boundary_country_z5-", "rgba(96,165,250,0.26)"],
   ["text-color", "place_other", "#7f9cc4"],
-  ["text-color", "place_suburb", "#7f9cc4"],
-  ["text-color", "place_town", "#7f9cc4"],
-  ["text-color", "place_city", "#9fb8da"],
-  ["text-color", "place_city_large", "#9fb8da"],
-  ["text-color", "water_name", "#3f6fa8"],
-  ["text-color", "highway_name_other", "#5f7fa8"],
-  ["text-color", "highway_name_motorway", "#5f7fa8"],
+  ["text-color", "place_suburb", "#88a6cd"],
+  ["text-color", "place_town", "#88a6cd"],
+  ["text-color", "place_city", "#a9c4e6"],
+  ["text-color", "place_city_large", "#bcd3ee"],
+  ["text-color", "water_name", "#4b83bf"],
+  ["text-color", "highway_name_other", "#6a8cb8"],
+  ["text-color", "highway_name_motorway", "#7da2cf"],
 ];
+
+/** Mumbai landmarks drawn as labelled points for orientation. */
+const LANDMARKS: Array<{ name: string; lon: number; lat: number }> = [
+  { name: "Gateway of India", lon: 72.8347, lat: 18.922 },
+  { name: "CSMT", lon: 72.8354, lat: 18.9398 },
+  { name: "Marine Drive", lon: 72.823, lat: 18.944 },
+  { name: "Nariman Point", lon: 72.8236, lat: 18.9271 },
+  { name: "Elephanta Caves", lon: 72.931, lat: 18.9633 },
+  { name: "Haji Ali Dargah", lon: 72.8089, lat: 18.9827 },
+  { name: "Siddhivinayak Temple", lon: 72.831, lat: 19.0169 },
+  { name: "Worli Sea Face", lon: 72.817, lat: 19.008 },
+  { name: "Bandra–Worli Sea Link", lon: 72.8165, lat: 19.035 },
+  { name: "Bandra Fort", lon: 72.8194, lat: 19.0425 },
+  { name: "Juhu Beach", lon: 72.8265, lat: 19.099 },
+  { name: "CSMIA Airport T2", lon: 72.8679, lat: 19.0974 },
+  { name: "Powai Lake", lon: 72.905, lat: 19.123 },
+  { name: "Film City", lon: 72.8802, lat: 19.1602 },
+  { name: "Sanjay Gandhi National Park", lon: 72.89, lat: 19.21 },
+  { name: "Hanging Gardens", lon: 72.8055, lat: 18.956 },
+];
+
+const LANDMARK_GEOJSON: GeoJSON.FeatureCollection<GeoJSON.Point> = {
+  type: "FeatureCollection",
+  features: LANDMARKS.map((l) => ({
+    type: "Feature",
+    properties: { name: l.name },
+    geometry: { type: "Point", coordinates: [l.lon, l.lat] },
+  })),
+};
+
+const EMPTY_FC: GeoJSON.FeatureCollection = { type: "FeatureCollection", features: [] };
+
+type LayerKey = "routes" | "landmarks" | "wards";
 
 const svgOpen = (size: number, stroke: number) =>
   `<svg viewBox="0 0 24 24" width="${size}" height="${size}" fill="none" stroke="currentColor" stroke-width="${stroke}" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">`;
@@ -71,6 +117,261 @@ type MarkerSpec = {
 };
 type MarkerEntry = { marker: maplibregl.Marker; el: HTMLButtonElement; kind: MarkerKind; id: string };
 
+function setLayerVisible(map: MapLibreMap, id: string, visible: boolean) {
+  if (map.getLayer(id)) map.setLayoutProperty(id, "visibility", visible ? "visible" : "none");
+}
+
+/** Recolour the basemap and add the 3D / detail layers once the style is ready. */
+function decorateMap(instance: MapLibreMap, threeD: boolean, layers: Record<LayerKey, boolean>) {
+  for (const [prop, layer, value] of RECOLOR) {
+    if (!instance.getLayer(layer)) continue;
+    try {
+      instance.setPaintProperty(layer, prop, value);
+    } catch {
+      // Basemap style changed upstream; keep the default layer paint.
+    }
+  }
+
+  // Atmosphere + light for the 3D perspective.
+  try {
+    instance.setSky({
+      "sky-color": "#07172f",
+      "sky-horizon-blend": 0.55,
+      "horizon-color": "#163a6b",
+      "horizon-fog-blend": 0.6,
+      "fog-color": "#0a1c38",
+      "fog-ground-blend": 0.9,
+      "atmosphere-blend": 0.55,
+    });
+    instance.setLight({ anchor: "viewport", color: "#e6f2ff", intensity: 0.55, position: [1.5, 210, 32] });
+  } catch {
+    // Sky / light are cosmetic; older styles keep working without them.
+  }
+
+  const firstSymbol = instance.getStyle().layers.find((l) => l.type === "symbol")?.id;
+
+  // Ward boundaries (static GeoJSON in /public).
+  instance.addSource("gh-wards", { type: "geojson", data: "/mumbai-wards.geojson" });
+  instance.addLayer(
+    {
+      id: "gh-wards-line",
+      type: "line",
+      source: "gh-wards",
+      layout: { visibility: layers.wards ? "visible" : "none" },
+      paint: {
+        "line-color": "#60a5fa",
+        "line-opacity": 0.26,
+        "line-width": ["interpolate", ["linear"], ["zoom"], 9, 0.5, 13, 1.1],
+        "line-dasharray": [3, 2],
+      },
+    },
+    firstSymbol,
+  );
+
+  // Curved response routes.
+  instance.addSource("gh-routes", { type: "geojson", data: EMPTY_FC });
+  instance.addLayer(
+    {
+      id: "gh-route-glow",
+      type: "line",
+      source: "gh-routes",
+      layout: { "line-cap": "round", "line-join": "round" },
+      paint: {
+        "line-color": ["match", ["get", "kind"], "to_scene", "#38bdf8", "#3b82f6"],
+        "line-width": ["interpolate", ["linear"], ["zoom"], 10, 5, 14, 12],
+        "line-opacity": 0.22,
+        "line-blur": 4,
+      },
+    },
+    firstSymbol,
+  );
+  instance.addLayer(
+    {
+      id: "gh-route-line",
+      type: "line",
+      source: "gh-routes",
+      layout: { "line-cap": "round", "line-join": "round" },
+      paint: {
+        "line-color": ["match", ["get", "kind"], "to_scene", "#7dd3fc", "#60a5fa"],
+        "line-width": ["interpolate", ["linear"], ["zoom"], 10, 1.4, 14, 2.6],
+        "line-opacity": 0.92,
+      },
+    },
+    firstSymbol,
+  );
+
+  // Soft glow around active emergencies.
+  instance.addSource("gh-emergency-glow", { type: "geojson", data: EMPTY_FC });
+  instance.addLayer(
+    {
+      id: "gh-emergency-aura",
+      type: "circle",
+      source: "gh-emergency-glow",
+      paint: {
+        "circle-radius": ["interpolate", ["linear"], ["zoom"], 9, 10, 12, 26, 15, 64],
+        "circle-color": "#f43f5e",
+        "circle-opacity": 0.2,
+        "circle-blur": 1,
+      },
+    },
+    firstSymbol,
+  );
+  instance.addLayer(
+    {
+      id: "gh-emergency-ring",
+      type: "circle",
+      source: "gh-emergency-glow",
+      paint: {
+        "circle-radius": ["interpolate", ["linear"], ["zoom"], 9, 6, 13, 13, 16, 26],
+        "circle-color": "rgba(0,0,0,0)",
+        "circle-stroke-color": "#fb7185",
+        "circle-stroke-width": 1.4,
+        "circle-stroke-opacity": 0.7,
+      },
+    },
+    firstSymbol,
+  );
+
+  // 3D buildings extruded from OpenMapTiles height attributes.
+  instance.addLayer(
+    {
+      id: "gh-buildings-3d",
+      type: "fill-extrusion",
+      source: "openmaptiles",
+      "source-layer": "building",
+      minzoom: 12.4,
+      layout: { visibility: threeD ? "visible" : "none" },
+      paint: {
+        "fill-extrusion-color": [
+          "interpolate",
+          ["linear"],
+          ["coalesce", ["get", "render_height"], ["get", "height"], 6],
+          0,
+          "#1d4076",
+          20,
+          "#2a5a9c",
+          80,
+          "#3f7fc9",
+          200,
+          "#66a8f0",
+        ],
+        "fill-extrusion-height": [
+          "interpolate",
+          ["linear"],
+          ["zoom"],
+          12.4,
+          0,
+          13.8,
+          ["*", 1.7, ["coalesce", ["get", "render_height"], ["get", "height"], 8]],
+        ],
+        "fill-extrusion-base": ["coalesce", ["get", "render_min_height"], ["get", "min_height"], 0],
+        "fill-extrusion-opacity": 0.92,
+        "fill-extrusion-vertical-gradient": true,
+      },
+    },
+    firstSymbol,
+  );
+
+  // Landmarks: dot + label for orientation.
+  instance.addSource("gh-landmarks", { type: "geojson", data: LANDMARK_GEOJSON });
+  const landmarksVisible = layers.landmarks ? "visible" : "none";
+  instance.addLayer(
+    {
+      id: "gh-landmark-halo",
+      type: "circle",
+      source: "gh-landmarks",
+      minzoom: 9,
+      layout: { visibility: landmarksVisible },
+      paint: {
+        "circle-radius": ["interpolate", ["linear"], ["zoom"], 10, 5, 14, 14],
+        "circle-color": "#38bdf8",
+        "circle-opacity": 0.22,
+        "circle-blur": 1,
+      },
+    },
+    firstSymbol,
+  );
+  instance.addLayer(
+    {
+      id: "gh-landmark-dot",
+      type: "circle",
+      source: "gh-landmarks",
+      minzoom: 9,
+      layout: { visibility: landmarksVisible },
+      paint: {
+        "circle-radius": ["interpolate", ["linear"], ["zoom"], 10, 2.2, 14, 4],
+        "circle-color": "#7dd3fc",
+        "circle-stroke-color": "#061224",
+        "circle-stroke-width": 1,
+        "circle-opacity": 0.95,
+      },
+    },
+    firstSymbol,
+  );
+  instance.addLayer({
+    id: "gh-landmark-label",
+    type: "symbol",
+    source: "gh-landmarks",
+    minzoom: 10.6,
+    layout: {
+      visibility: landmarksVisible,
+      "text-field": ["get", "name"],
+      "text-font": ["Noto Sans Regular"],
+      "text-size": ["interpolate", ["linear"], ["zoom"], 10.6, 10, 14, 12.5],
+      "text-offset": [0, 1.05],
+      "text-anchor": "top",
+      "text-max-width": 9,
+      "text-optional": true,
+    },
+    paint: {
+      "text-color": "#9fd0ff",
+      "text-halo-color": "#06142b",
+      "text-halo-width": 1.4,
+      "text-opacity": 0.92,
+    },
+  });
+}
+
+function LayerToggle({
+  checked,
+  onChange,
+  label,
+  color,
+}: {
+  checked: boolean;
+  onChange: () => void;
+  label: string;
+  color: string;
+}) {
+  return (
+    <button
+      type="button"
+      role="switch"
+      aria-checked={checked}
+      onClick={onChange}
+      className="flex w-full items-center justify-between gap-2 rounded-lg px-2 py-1.5 text-left text-[11.5px] font-medium text-slate-300 transition-colors hover:bg-white/[0.05] hover:text-white"
+    >
+      <span className="inline-flex items-center gap-2">
+        <span className="size-1.5 rounded-full" style={{ background: color }} />
+        {label}
+      </span>
+      <span
+        className={cn(
+          "relative h-4 w-7 shrink-0 rounded-full transition-colors",
+          checked ? "bg-blue-500" : "bg-white/15",
+        )}
+      >
+        <span
+          className={cn(
+            "absolute top-0.5 size-3 rounded-full bg-white transition-all",
+            checked ? "left-3.5" : "left-0.5",
+          )}
+        />
+      </span>
+    </button>
+  );
+}
+
 export function NetworkMap({
   hospitals,
   ambulances,
@@ -81,6 +382,9 @@ export function NetworkMap({
   onSelect,
   className,
   showLegend = true,
+  default3d = true,
+  showLayerPanel = false,
+  focusZoom = 14.8,
 }: {
   hospitals: PublicHospital[];
   ambulances: PublicAmbulance[];
@@ -91,6 +395,9 @@ export function NetworkMap({
   onSelect: (selection: MapSelection) => void;
   className?: string;
   showLegend?: boolean;
+  default3d?: boolean;
+  showLayerPanel?: boolean;
+  focusZoom?: number;
 }) {
   const containerRef = useRef<HTMLDivElement>(null);
   const mapRef = useRef<MapLibreMap | null>(null);
@@ -98,13 +405,41 @@ export function NetworkMap({
   const specsRef = useRef<MarkerSpec[]>([]);
   const onSelectRef = useRef(onSelect);
   const selectionRef = useRef(selection);
+  const is3dRef = useRef(default3d);
+  const layersRef = useRef<Record<LayerKey, boolean>>({ routes: true, landmarks: true, wards: true });
+  const focusZoomRef = useRef(focusZoom);
+  const homeRef = useRef<{ center: [number, number]; zoom: number } | null>(null);
   const [ready, setReady] = useState(false);
   const [failed, setFailed] = useState(false);
+  const [is3d, setIs3d] = useState(default3d);
+  const [layers, setLayers] = useState<Record<LayerKey, boolean>>({
+    routes: true,
+    landmarks: true,
+    wards: true,
+  });
+  const [layersOpen, setLayersOpen] = useState(true);
+
+  const routes = useMemo(
+    () => buildIncidentRoutes(emergencies, ambulances, hospitals),
+    [emergencies, ambulances, hospitals],
+  );
 
   useEffect(() => {
     onSelectRef.current = onSelect;
     selectionRef.current = selection;
   }, [onSelect, selection]);
+
+  useEffect(() => {
+    is3dRef.current = is3d;
+  }, [is3d]);
+
+  useEffect(() => {
+    layersRef.current = layers;
+  }, [layers]);
+
+  useEffect(() => {
+    focusZoomRef.current = focusZoom;
+  }, [focusZoom]);
 
   // Init map once. Creation is deferred a tick so React StrictMode's
   // mount → cleanup → mount cycle does not create and immediately tear down a
@@ -128,20 +463,20 @@ export function NetworkMap({
         center: [72.955, 19.075],
         zoom: 10.2,
         minZoom: 9,
-        maxZoom: 16,
+        maxZoom: 17.5,
+        maxPitch: 68,
         attributionControl: false,
         maxBounds: [
-          [72.45, 18.62],
-          [73.45, 19.62],
+          [72.45, 18.6],
+          [73.45, 19.65],
         ],
-        dragRotate: false,
-        pitchWithRotate: false,
-        touchPitch: false,
+        dragRotate: true,
+        pitchWithRotate: true,
+        touchPitch: true,
+        fadeDuration: 200,
       });
       map = instance;
       mapRef.current = instance;
-      instance.touchZoomRotate?.disableRotation?.();
-      instance.keyboard?.disableRotation?.();
 
       // "style.load" fires as soon as the basemap style is ready, even while
       // tiles are still streaming in (the later "load" event can lag behind
@@ -150,16 +485,24 @@ export function NetworkMap({
       let styleReady = false;
       instance.on("style.load", () => {
         styleReady = true;
-        for (const [prop, layer, value] of RECOLOR) {
-          if (instance.getLayer(layer)) {
-            try {
-              instance.setPaintProperty(layer, prop, value);
-            } catch {
-              // Basemap style changed upstream; keep the default layer paint.
-            }
-          }
+        if (!instance.hasImage("wood-pattern")) {
+          instance.addImage("wood-pattern", { width: 1, height: 1, data: new Uint8Array(4) });
         }
-        instance.fitBounds(MUMBAI_VIEW_BOUNDS, { padding: 18, duration: 0 });
+        decorateMap(instance, is3dRef.current, layersRef.current);
+
+        // Fit Mumbai in 2D, then tilt into the default 3D perspective.
+        instance.fitBounds(MUMBAI_VIEW_BOUNDS, { padding: 20, duration: 0 });
+        const c = instance.getCenter();
+        const baseZoom = instance.getZoom();
+        homeRef.current = { center: [c.lng, c.lat], zoom: baseZoom };
+        if (is3dRef.current) {
+          instance.jumpTo({
+            center: c,
+            zoom: baseZoom - FIT_3D_ZOOM_OFFSET,
+            pitch: INITIAL_PITCH,
+            bearing: INITIAL_BEARING,
+          });
+        }
         setReady(true);
       });
       instance.on("error", () => {
@@ -277,7 +620,55 @@ export function NetworkMap({
     }
   }, [hospitals, ambulances, emergencies, showKinds, statusFilter, ready]);
 
-  // Selection styling + gentle pan to the selected marker.
+  // Emergency glow points follow the active emergencies.
+  useEffect(() => {
+    const map = mapRef.current;
+    if (!map || !ready) return;
+    const src = map.getSource("gh-emergency-glow") as GeoJSONSource | undefined;
+    if (!src) return;
+    const on = showKinds?.emergency ?? true;
+    src.setData({
+      type: "FeatureCollection",
+      features: on
+        ? emergencies.map((e) => ({
+            type: "Feature" as const,
+            properties: { severity: e.severity },
+            geometry: { type: "Point" as const, coordinates: [e.lon, e.lat] },
+          }))
+        : [],
+    });
+  }, [emergencies, showKinds?.emergency, ready]);
+
+  // Response routes follow the computed incident routes and the layer toggle.
+  useEffect(() => {
+    const map = mapRef.current;
+    if (!map || !ready) return;
+    const src = map.getSource("gh-routes") as GeoJSONSource | undefined;
+    if (!src) return;
+    src.setData({
+      type: "FeatureCollection",
+      features: layers.routes
+        ? routes.map((r) => ({
+            type: "Feature" as const,
+            properties: { kind: r.kind },
+            geometry: { type: "LineString" as const, coordinates: r.coordinates },
+          }))
+        : [],
+    });
+  }, [routes, layers.routes, ready]);
+
+  // Layer visibility toggles.
+  useEffect(() => {
+    const map = mapRef.current;
+    if (!map || !ready) return;
+    setLayerVisible(map, "gh-wards-line", layers.wards);
+    setLayerVisible(map, "gh-landmark-halo", layers.landmarks);
+    setLayerVisible(map, "gh-landmark-dot", layers.landmarks);
+    setLayerVisible(map, "gh-landmark-label", layers.landmarks);
+    setLayerVisible(map, "gh-buildings-3d", is3d);
+  }, [layers, is3d, ready]);
+
+  // Selection styling + fly to the selected marker (closer in, 3D buildings visible).
   useEffect(() => {
     for (const entry of markersRef.current.values()) {
       const isSelected = selection?.kind === entry.kind && selection.id === entry.id;
@@ -287,51 +678,136 @@ export function NetworkMap({
     const map = mapRef.current;
     if (!selection || !ready || !map) return;
     const target = specsRef.current.find((s) => s.kind === selection.kind && s.id === selection.id);
-    if (target) map.easeTo({ center: [target.lon, target.lat], duration: 450 });
+    if (target) {
+      map.flyTo({
+        center: [target.lon, target.lat],
+        zoom: Math.max(map.getZoom(), focusZoomRef.current),
+        pitch: is3dRef.current ? 52 : 0,
+        bearing: is3dRef.current ? -18 : 0,
+        speed: 1.15,
+        curve: 1.35,
+        duration: 1500,
+      });
+    }
   }, [selection, ready]);
 
-  const resetView = () => mapRef.current?.fitBounds(MUMBAI_VIEW_BOUNDS, { padding: 18, duration: 500 });
+  const toggle3d = () => {
+    const map = mapRef.current;
+    if (!map) return;
+    const next = !is3dRef.current;
+    is3dRef.current = next;
+    setIs3d(next);
+    map.easeTo({
+      pitch: next ? Math.max(map.getPitch(), 46) : 0,
+      bearing: next ? (map.getBearing() === 0 ? INITIAL_BEARING : map.getBearing()) : 0,
+      duration: 800,
+    });
+  };
+
+  const resetView = () => {
+    const map = mapRef.current;
+    if (!map) return;
+    const home = homeRef.current;
+    const threeD = is3dRef.current;
+    map.easeTo({
+      center: home?.center ?? [72.955, 19.06],
+      zoom: (home?.zoom ?? 10.2) - (threeD ? FIT_3D_ZOOM_OFFSET : 0),
+      pitch: threeD ? INITIAL_PITCH : 0,
+      bearing: threeD ? INITIAL_BEARING : 0,
+      duration: 800,
+    });
+  };
+
+  const controlClass =
+    "grid size-9 place-items-center rounded-lg border border-white/10 bg-[#0a1c38]/90 text-slate-200 backdrop-blur transition-colors hover:bg-[#143259] hover:text-white";
+  const threeDClass =
+    "inline-flex h-9 items-center justify-center gap-1.5 rounded-lg border px-2.5 text-[10.5px] font-bold tracking-[0.04em] backdrop-blur transition-colors";
 
   return (
-    <div className={cn("relative overflow-hidden bg-[#071224]", className)}>
+    <div className={cn("relative overflow-hidden bg-[#061224]", className)}>
       <div ref={containerRef} className="h-full w-full" />
 
       {!ready && !failed && (
-        <div className="absolute inset-0 grid place-items-center bg-[#071224]">
+        <div className="absolute inset-0 grid place-items-center bg-[#061224]">
           <p className="text-[12.5px] font-medium text-slate-400">Loading Mumbai map…</p>
         </div>
       )}
       {failed && !ready && (
-        <div className="absolute inset-0 grid place-items-center bg-[#071224] px-6 text-center">
+        <div className="absolute inset-0 grid place-items-center bg-[#061224] px-6 text-center">
           <p className="max-w-xs text-[12px] leading-relaxed text-slate-400">
             Basemap tiles are unavailable right now. Map markers still reflect the latest network snapshot.
           </p>
         </div>
       )}
 
-      {/* Zoom + reset controls */}
+      {/* Map layers panel (full map, desktop) */}
+      {showLayerPanel && (
+        <div className="absolute right-3 top-3 z-10 hidden flex-col items-end gap-1.5 md:flex">
+          <button
+            type="button"
+            onClick={() => setLayersOpen((v) => !v)}
+            aria-expanded={layersOpen}
+            className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-white/10 bg-[#06142b]/92 px-2.5 text-[11px] font-semibold text-slate-200 backdrop-blur transition-colors hover:bg-[#0d2244] hover:text-white"
+          >
+            <Layers className="size-3.5 text-blue-300" /> Layers
+          </button>
+          {layersOpen && (
+            <div className="w-[182px] rounded-xl border border-white/10 bg-[#06142b]/95 p-1.5 shadow-[0_20px_50px_-16px_rgba(0,0,0,0.9)] backdrop-blur">
+              <LayerToggle
+                checked={layers.routes}
+                onChange={() => setLayers((v) => ({ ...v, routes: !v.routes }))}
+                label="Response routes"
+                color="#60a5fa"
+              />
+              <LayerToggle
+                checked={layers.landmarks}
+                onChange={() => setLayers((v) => ({ ...v, landmarks: !v.landmarks }))}
+                label="Landmarks"
+                color="#7dd3fc"
+              />
+              <LayerToggle
+                checked={layers.wards}
+                onChange={() => setLayers((v) => ({ ...v, wards: !v.wards }))}
+                label="Ward boundaries"
+                color="#3b82f6"
+              />
+              <p className="px-2 pb-1 pt-1.5 text-[10px] leading-snug text-slate-500">
+                3D buildings appear as you zoom in with 3D view on.
+              </p>
+            </div>
+          )}
+        </div>
+      )}
+
+      {/* Zoom, 3D + reset controls */}
       <div className="absolute bottom-3 right-3 z-10 flex flex-col gap-1.5">
         <button
           type="button"
-          onClick={() => mapRef.current?.zoomIn()}
-          aria-label="Zoom in"
-          className="grid size-9 place-items-center rounded-lg border border-white/10 bg-[#0a1c38]/90 text-slate-200 backdrop-blur transition-colors hover:bg-[#143259] hover:text-white"
+          onClick={toggle3d}
+          aria-pressed={is3d}
+          aria-label={is3d ? "Switch to 2D map view" : "Switch to 3D map view"}
+          title={is3d ? "3D view on — switch to 2D" : "Switch to 3D view"}
+          className={cn(
+            threeDClass,
+            is3d
+              ? "border-blue-400/60 bg-blue-600/35 text-blue-100 hover:bg-blue-600/50 hover:text-white"
+              : "border-white/10 bg-[#0a1c38]/90 text-slate-300 hover:bg-[#143259] hover:text-white",
+          )}
         >
+          <Cuboid className="size-4" /> 3D
+        </button>
+        <button type="button" onClick={() => mapRef.current?.zoomIn()} aria-label="Zoom in" className={controlClass}>
           <Plus className="size-4" />
         </button>
-        <button
-          type="button"
-          onClick={() => mapRef.current?.zoomOut()}
-          aria-label="Zoom out"
-          className="grid size-9 place-items-center rounded-lg border border-white/10 bg-[#0a1c38]/90 text-slate-200 backdrop-blur transition-colors hover:bg-[#143259] hover:text-white"
-        >
+        <button type="button" onClick={() => mapRef.current?.zoomOut()} aria-label="Zoom out" className={controlClass}>
           <Minus className="size-4" />
         </button>
         <button
           type="button"
           onClick={resetView}
           aria-label="Reset map view to Mumbai"
-          className="grid size-9 place-items-center rounded-lg border border-white/10 bg-[#0a1c38]/90 text-slate-200 backdrop-blur transition-colors hover:bg-[#143259] hover:text-white"
+          title="Reset view"
+          className={controlClass}
         >
           <LocateFixed className="size-4" />
         </button>
@@ -375,6 +851,14 @@ export function NetworkMap({
                 </svg>
               </span>
               Emergency
+            </span>
+            <span className="inline-flex items-center gap-1.5">
+              <span className="h-[3px] w-4 rounded-full bg-[#60a5fa] shadow-[0_0_6px_rgba(96,165,250,0.9)]" />
+              Route
+            </span>
+            <span className="inline-flex items-center gap-1.5">
+              <span className="size-1.5 rounded-full bg-[#7dd3fc] ring-2 ring-[#38bdf8]/30" />
+              Landmark
             </span>
           </div>
           <div className="mt-1.5 hidden flex-wrap items-center gap-x-3 gap-y-1 text-[10px] text-slate-400 sm:flex">
@@ -420,6 +904,7 @@ export function NetworkMap({
           width: 30px;
           height: 30px;
           background: linear-gradient(180deg, #f43f5e, #dc2626);
+          box-shadow: 0 0 14px rgba(244, 63, 94, 0.55), 0 3px 10px rgba(0, 0, 0, 0.55);
         }
         .gh-marker:hover .gh-marker__pin {
           transform: scale(1.14);
@@ -435,7 +920,7 @@ export function NetworkMap({
           width: 10px;
           height: 10px;
           border-radius: 999px;
-          border: 2px solid #071224;
+          border: 2px solid #061224;
         }
         .gh-marker__pulse {
           position: absolute;

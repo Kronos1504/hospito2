@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
+  buildIncidentRoutes,
   buildPublicDashboard,
   classifyHospitalCategory,
   deriveHospitalStatus,
@@ -208,6 +209,19 @@ describe("public dashboard data layer", () => {
 
   it("is deterministic for the same snapshot and day", () => {
     expect(buildPublicDashboard(snapshot, NOW)).toEqual(buildPublicDashboard(snapshot, NOW));
+  });
+
+  it("links emergencies to hospitals and draws curved routes", () => {
+    const data = buildPublicDashboard(snapshot, NOW);
+    expect(data.emergencies[0].hospitalId).toBe("h1");
+    expect(data.emergencies[1].hospitalId).toBeNull();
+
+    const routes = buildIncidentRoutes(data.emergencies, data.ambulances, data.hospitals);
+    expect(routes).toHaveLength(1);
+    expect(routes[0].kind).toBe("to_hospital");
+    expect(routes[0].coordinates.length).toBeGreaterThan(10);
+    expect(routes[0].coordinates[0][0]).toBeCloseTo(data.emergencies[0].lon, 3);
+    expect(routes[0].coordinates.at(-1)?.[1]).toBeCloseTo(19.05, 3);
   });
 
   it("returns an honest empty state when the snapshot is unavailable", () => {

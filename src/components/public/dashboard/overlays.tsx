@@ -133,36 +133,40 @@ export function FullMapOverlay({
             selection={selection}
             onSelect={onSelect}
             className="h-full w-full"
+            showLayerPanel
+            focusZoom={15}
           />
 
           {/* Filters */}
-          <div className="absolute left-3 top-3 z-10 flex max-w-[calc(100%-24px)] flex-wrap items-center gap-1.5 rounded-xl border border-white/10 bg-[#06142b]/92 p-1.5 backdrop-blur">
-            <ToggleChip
-              active={kinds.hospital}
-              onClick={() => setKinds((k) => ({ ...k, hospital: !k.hospital }))}
-              color="#22c55e"
-              count={data.hospitals.length}
-            >
-              Hospitals
-            </ToggleChip>
-            <ToggleChip
-              active={kinds.ambulance}
-              onClick={() => setKinds((k) => ({ ...k, ambulance: !k.ambulance }))}
-              color="#3b82f6"
-              count={data.ambulances.length}
-            >
-              Ambulances
-            </ToggleChip>
-            <ToggleChip
-              active={kinds.emergency}
-              onClick={() => setKinds((k) => ({ ...k, emergency: !k.emergency }))}
-              color="#ef4444"
-              count={data.emergencies.length}
-            >
-              Emergencies
-            </ToggleChip>
+          <div className="absolute left-3 top-3 z-10 flex w-fit max-w-[calc(100%-24px)] flex-col gap-1.5 rounded-xl border border-white/10 bg-[#06142b]/92 p-1.5 backdrop-blur">
+            <div className="flex flex-wrap items-center gap-1.5">
+              <ToggleChip
+                active={kinds.hospital}
+                onClick={() => setKinds((k) => ({ ...k, hospital: !k.hospital }))}
+                color="#22c55e"
+                count={data.hospitals.length}
+              >
+                Hospitals
+              </ToggleChip>
+              <ToggleChip
+                active={kinds.ambulance}
+                onClick={() => setKinds((k) => ({ ...k, ambulance: !k.ambulance }))}
+                color="#3b82f6"
+                count={data.ambulances.length}
+              >
+                Ambulances
+              </ToggleChip>
+              <ToggleChip
+                active={kinds.emergency}
+                onClick={() => setKinds((k) => ({ ...k, emergency: !k.emergency }))}
+                color="#ef4444"
+                count={data.emergencies.length}
+              >
+                Emergencies
+              </ToggleChip>
+            </div>
             {kinds.hospital && (
-              <div className="flex w-full flex-wrap items-center gap-1.5 border-t border-white/[0.07] pt-1.5">
+              <div className="flex flex-wrap items-center gap-1.5 border-t border-white/[0.07] pt-1.5">
                 <span className="pl-1 text-[10px] font-semibold uppercase tracking-[0.07em] text-slate-500">
                   Hospital status
                 </span>
@@ -262,9 +266,10 @@ export function FullMapOverlay({
                   severity and general area only — never patient identity.
                 </p>
                 <p className="text-[10.5px] leading-relaxed text-slate-500">
-                  Drag to pan, scroll or use the +/− controls to zoom. Filter markers with the chips
-                  above the map. All capacity, fleet and activity values are simulated demonstration
-                  data.
+                  Drag to pan, right-drag (or two fingers) to rotate and tilt. Use the 3D button
+                  and +/− controls to change the view, and the Layers panel to toggle routes,
+                  landmarks and ward boundaries. All capacity, fleet and activity values are
+                  simulated demonstration data.
                 </p>
               </div>
             )}

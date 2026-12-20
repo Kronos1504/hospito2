@@ -82,6 +82,7 @@ export type PublicEmergency = {
   status: string;
   statusLabel: string;
   hospitalName: string | null;
+  hospitalId: string | null;
   ambulanceCode: string | null;
   etaMinutes: number | null;
   reportedAt: string;
@@ -398,6 +399,69 @@ function resolvePlace(locality: string | null, wardCode: string | null, rng: () 
   return { area: "Mumbai", lat: 19.076 + jitter(), lon: 72.8777 + jitter() };
 }
 
+export type IncidentRoute = {
+  id: string;
+  kind: "to_hospital" | "to_scene";
+  coordinates: [number, number][];
+};
+
+/** Sample a gentle quadratic arc between two lon/lat points for map route lines. */
+function arcPoints(from: [number, number], to: [number, number], steps = 26): [number, number][] {
+  const [x0, y0] = from;
+  const [x1, y1] = to;
+  const dx = x1 - x0;
+  const dy = y1 - y0;
+  if (Math.hypot(dx, dy) < 1e-6) return [from, to];
+  const mx = (x0 + x1) / 2 - dy * 0.16;
+  const my = (y0 + y1) / 2 + dx * 0.16;
+  const pts: [number, number][] = [];
+  for (let i = 0; i <= steps; i++) {
+    const t = i / steps;
+    const a = (1 - t) * (1 - t);
+    const b = 2 * (1 - t) * t;
+    const c = t * t;
+    pts.push([a * x0 + b * mx + c * x1, a * y0 + b * my + c * y1]);
+  }
+  return pts;
+}
+
+/**
+ * Curved route lines for in-transit cases: scene → receiving hospital, or
+ * unit → scene when no destination is recorded yet. Purely presentational.
+ */
+export function buildIncidentRoutes(
+  emergencies: PublicEmergency[],
+  ambulances: PublicAmbulance[],
+  hospitals: PublicHospital[],
+  limit = 8,
+): IncidentRoute[] {
+  const hospitalById = new Map(hospitals.map((h) => [h.id, h]));
+  const ambulanceByCode = new Map(ambulances.map((a) => [a.code, a]));
+  const routes: IncidentRoute[] = [];
+  for (const e of emergencies) {
+    const hospital = e.hospitalId ? hospitalById.get(e.hospitalId) : undefined;
+    if (hospital) {
+      routes.push({
+        id: `route-${e.id}`,
+        kind: "to_hospital",
+        coordinates: arcPoints([e.lon, e.lat], [hospital.lon, hospital.lat]),
+      });
+    } else if (e.ambulanceCode) {
+      const ambulance = ambulanceByCode.get(e.ambulanceCode);
+      if (!ambulance) continue;
+      routes.push({
+        id: `route-${e.id}`,
+        kind: "to_scene",
+        coordinates: arcPoints([ambulance.lon, ambulance.lat], [e.lon, e.lat]),
+      });
+    } else {
+      continue;
+    }
+    if (routes.length >= limit) break;
+  }
+  return routes;
+}
+
 function buildAnalytics(now: Date, rng: () => number): Record<PeriodKey, SeriesPoint[]> {
   const noise = (amp: number) => Math.round((rng() - 0.5) * 2 * amp);
 
@@ -544,6 +608,11 @@ export function buildPublicDashboard(snapshot: DashboardSnapshot | null, now: Da
   }));
 
   // ---- Emergencies (active cases, no patient identity) ----
+  const hospitalIdByName = new Map<string, string>();
+  for (const h of snapshot.hospitals) {
+    hospitalIdByName.set(h.name, h.id);
+    if (h.shortName) hospitalIdByName.set(h.shortName, h.id);
+  }
   const cases = snapshot.activeCases.slice(0, 12);
   const emergencies: PublicEmergency[] = cases.map((c) => {
     const r = mulberry32(hashString(`case:${c.id}:${dayKey}`));
@@ -580,6 +649,7 @@ export function buildPublicDashboard(snapshot: DashboardSnapshot | null, now: Da
       status: c.status,
       statusLabel: CASE_STATUS_LABEL[c.status as CaseStatus] ?? c.status,
       hospitalName: c.hospitalName,
+      hospitalId: c.hospitalName ? hospitalIdByName.get(c.hospitalName) ?? null : null,
       ambulanceCode: null,
       etaMinutes,
       reportedAt,
