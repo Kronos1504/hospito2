@@ -270,8 +270,18 @@ const RED_FLAG_RULES: FlagRule[] = [
   { key: "drowning", patterns: [/\bdrown/, /\bडूब/, /\bबुड/] },
 ];
 
+/** Drops intensifier words so "सीने में तेज़ दर्द" still matches "सीने में दर्द". */
+function normalizeForMatch(text: string): string {
+  return text
+    .toLowerCase()
+    .replace(/\b(?:severe|heavy|very|extreme|terrible|sudden)\b/g, " ")
+    .replace(/तेज़|तेज|बहुत|ज़्यादा|ज्यादा|अचानक|खूप|तीव्र/g, " ")
+    .replace(/\s+/g, " ")
+    .trim();
+}
+
 export function detectCategory(text: string): PatientEmergencyCategory | null {
-  const lower = ` ${text.toLowerCase()} `;
+  const lower = ` ${normalizeForMatch(text)} `;
   let best: { key: PatientEmergencyCategory; score: number } | null = null;
   for (const key of Object.keys(CATEGORY_KEYWORDS) as PatientEmergencyCategory[]) {
     // Skip a matched keyword when it is part of a longer matched phrase
@@ -604,13 +614,59 @@ function absorbSignals(facts: IntakeFacts, text: string): void {
   for (const f of flags) {
     if (!facts.redFlags.includes(f)) facts.redFlags.push(f);
   }
-  if (flags.includes("unconscious") && facts.conscious === null) facts.conscious = "no";
-  if (flags.includes("not_breathing") && facts.breathingDifficulty === null) facts.breathingDifficulty = "yes";
-  if (flags.includes("severe_bleeding") && facts.severeBleeding === null) facts.severeBleeding = "yes";
-  if (/\bcan(?:'|no)t breathe\b|\bshortness of breath\b|\bbreathless\b/.test(lower) && facts.breathingDifficulty === null) {
+  // A red flag in the latest message overrides earlier answers.
+  if (flags.includes("unconscious") || /\bnot conscious\b|\bunresponsive\b/.test(lower)) facts.conscious = "no";
+  if (flags.includes("not_breathing")) facts.breathingDifficulty = "yes";
+  if (flags.includes("severe_bleeding")) facts.severeBleeding = "yes";
+  if (/\bcan(?:'|no)t breathe\b|\bshortness of breath\b|\bbreathless\b|difficulty breathing|trouble breathing/.test(lower) && facts.breathingDifficulty === null) {
     facts.breathingDifficulty = "yes";
   }
-  if (/\bnot conscious\b|\bunresponsive\b/.test(lower) && facts.conscious === null) facts.conscious = "no";
+  // Learn yes-answers already stated in free text so the assistant does not ask them again.
+  if (facts.chestPain === null && /\bchest (?:pain|tight|heavy|discomfort|pressure)\b|\bseene mein dard\b|सीने में दर्द|छातीत दुख/.test(lower)) {
+    facts.chestPain = "yes";
+    if (!facts.symptoms.includes("Chest pain")) facts.symptoms.push("Chest pain");
+  }
+  if (facts.breathingDifficulty === "yes" && !facts.symptoms.includes("Breathing difficulty")) {
+    facts.symptoms.push("Breathing difficulty");
+  }
+  if (facts.severeBleeding === null && /bleeding heavily|heavy bleeding|severe bleeding|bleeding a lot/.test(lower)) {
+    facts.severeBleeding = "yes";
+  }
+  if (facts.strokeSigns.weakness === null && /weakness on one side|one side weakness|numbness on one side|\bparalys|lakwa|लकवा|पक्षाघात/.test(lower)) {
+    facts.strokeSigns.weakness = "yes";
+    if (!facts.symptoms.includes("Weakness / numbness")) facts.symptoms.push("Weakness / numbness");
+  }
+  if (facts.strokeSigns.speech === null && /slurred|slurring|cannot speak|can't speak|unable to speak|difficulty speaking/.test(lower)) {
+    facts.strokeSigns.speech = "yes";
+    if (!facts.symptoms.includes("Slurred speech")) facts.symptoms.push("Slurred speech");
+  }
+  if (facts.strokeSigns.faceDroop === null && /face droop|facial droop|one side of the face|face is drooping|चेहरा लटक|चेहऱ्याची एक बाजू झुक/.test(lower)) {
+    facts.strokeSigns.faceDroop = "yes";
+  }
+  if (facts.severePain === null && /severe pain|very painful|तेज़ दर्द|तेज दर्द|तीव्र वेदना/.test(lower)) {
+    facts.severePain = "yes";
+  }
+  if (facts.trapped === null && /\btrapped\b|unable to move|cannot move/.test(lower)) facts.trapped = "yes";
+  if (facts.pregnancyEmergency === null && /\bpregnant\b|\bpregnancy\b/.test(lower)) facts.pregnancyEmergency = "yes";
+}
+
+/**
+ * Questions the assistant may ask next: the deterministic next question first,
+ * followed by the remaining useful plan questions. Used by the AI layer so it
+ * can pick the most relevant one while staying inside the safe question set.
+ */
+export function upcomingQuestions(state: AssistantState): QuestionKey[] {
+  const out: QuestionKey[] = [];
+  if (state.pending && state.pending in QUESTION_TEXT) out.push(state.pending as QuestionKey);
+  if (state.escalation || state.stage === "summary") return out;
+  const plan = state.facts.category ? PLANS[state.facts.category] : [];
+  for (const key of plan) {
+    if (out.includes(key)) continue;
+    if (state.asked.includes(key)) continue;
+    if (factKnown(state.facts, key)) continue;
+    out.push(key);
+  }
+  return out;
 }
 
 function nextQuestion(state: AssistantState): QuestionKey | null {

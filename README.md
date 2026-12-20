@@ -310,7 +310,13 @@ NEXT_PUBLIC_CONVEX_URL=https://precise-grasshopper-785.convex.cloud
 NEXT_PUBLIC_CONVEX_SITE_URL=https://precise-grasshopper-785.convex.site
 NEXT_PUBLIC_DEMO_PASSWORD=HospitoDemo2026   # optional demo sign-in prefill
 TOMTOM_API_KEY=                             # optional live traffic (not required)
+GROQ_API_KEY=                               # secret: paste in Render dashboard, not in git
 ```
+
+`GROQ_API_KEY` powers the patient assistant (`/patient`). Without it, the
+assistant still works but uses its built-in rule-based replies. If you deploy
+on Vercel, add the same variable in the Vercel project's Environment Variables
+settings.
 
 ### Vercel / GitHub Actions
 

@@ -24,6 +24,7 @@ describe("patient assistant intake", () => {
     expect(detectCategory("He fell from a bike and is bleeding")).toBe("accident_trauma");
     expect(detectCategory("She cannot breathe properly")).toBe("respiratory");
     expect(detectCategory("She is pregnant and having contractions")).toBe("obstetric");
+    expect(detectCategory("मेरी माँ को सीने में तेज़ दर्द है")).toBe("cardiac");
   });
 
   it("detects red-flag symptoms and tri-state answers", () => {
@@ -42,13 +43,17 @@ describe("patient assistant intake", () => {
     let state = greet("en");
     state = respond(state, "My father is having severe chest pain and difficulty breathing");
     expect(state.facts.category).toBe("cardiac");
-    expect(state.pending).toBe("chest_pain");
+    // Chest pain and breathing trouble are already known from the message,
+    // so the next question is about consciousness.
+    expect(state.facts.chestPain).toBe("yes");
+    expect(state.facts.breathingDifficulty).toBe("yes");
+    expect(state.pending).toBe("conscious");
     // greeting + "that could be serious" + first question (one question at a time)
     expect(state.messages.filter((m) => m.role === "assistant").length).toBe(3);
 
     state = respond(state, "Yes");
-    expect(state.pending).toBe("conscious");
-    expect(state.facts.chestPain).toBe("yes");
+    expect(state.facts.conscious).toBe("yes");
+    expect(state.pending).toBe("onset");
 
     state = respond(state, "He is not responding");
     expect(state.escalation).toBe(true);
@@ -77,8 +82,9 @@ describe("patient assistant intake", () => {
   it("handles unknown answers and incomplete information", () => {
     let state = greet("hi");
     state = respond(state, "सीने में दर्द");
+    expect(state.facts.chestPain).toBe("yes");
     state = respond(state, "पता नहीं");
-    expect(state.facts.chestPain).toBe("unknown");
+    expect(state.facts.conscious).toBe("unknown");
     expect(state.messages.length).toBeGreaterThanOrEqual(3);
   });
 

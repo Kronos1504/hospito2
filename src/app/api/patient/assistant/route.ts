@@ -7,9 +7,10 @@ import type { AssistantState } from "@/lib/patient/types";
 /**
  * Conversational intake turn for the patient assistant.
  *
- * The deterministic engine runs first and decides safety, facts and the next
- * question. When GROQ_API_KEY is set, Groq rephrases the assistant reply.
- * Without a key (or on any AI failure) the rule-based reply is returned.
+ * The deterministic engine runs first and decides safety, facts, urgency and
+ * whether the summary is ready. When GROQ_API_KEY is set, Groq writes the
+ * reply in the patient's language and picks the next question from the allowed
+ * set. Without a key (or on any AI failure) the rule-based reply is returned.
  */
 
 const bodySchema = z.object({

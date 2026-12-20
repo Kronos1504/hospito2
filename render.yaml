@@ -18,3 +18,7 @@ services:
       # Pre-fills the demo sign-in on /login (public, demo builds only).
       - key: NEXT_PUBLIC_DEMO_PASSWORD
         value: HospitoDemo2026
+      # Secret: set the value in the Render dashboard (never commit it here).
+      # Without it, the patient assistant falls back to rule-based replies.
+      - key: GROQ_API_KEY
+        sync: false
