@@ -13,6 +13,7 @@ import {
   LayoutDashboard,
   Map as MapIcon,
   Menu,
+  Siren,
   X,
 } from "lucide-react";
 import { SEVERITY_META, type DashboardData } from "@/lib/public-dashboard";
@@ -111,6 +112,7 @@ export function DashboardShell({
     onClick?: () => void;
     href?: string;
   }> = [
+    { key: "patient", label: "Emergency Help", icon: Siren, href: "/patient" },
     { key: "dashboard", label: "Dashboard", icon: LayoutDashboard, active: true, onClick: () => onScrollTo("top") },
     { key: "map", label: "Live Map", icon: MapIcon, onClick: onOpenMap },
     { key: "hospitals", label: "Hospitals", icon: Building2, onClick: onOpenHospitals },
