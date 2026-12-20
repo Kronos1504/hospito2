@@ -72,8 +72,8 @@ const SECTIONS: Array<{ title: string; body: React.ReactNode }> = [
     title: "5. Sharing with other parties",
     body: (
       <>
-        Routing uses public map and routing services (OpenStreetMap/OSRM, and TomTom when a traffic key is
-        configured). Weather data comes from Open-Meteo. These services receive coordinates, not patient
+        Routing uses public map and routing services (OpenStreetMap, OSRM and Valhalla, plus TomTom or Mapbox
+        when a traffic key is configured). Weather data comes from Open-Meteo. These services receive coordinates, not patient
         identity. Partner agencies (108 service, private operators, BMC and police) are coordinated through
         manual requests recorded in the platform. No data is shared with them automatically, because no
         partner API is connected.

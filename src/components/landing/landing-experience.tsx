@@ -176,7 +176,7 @@ export function LandingExperience({ trafficAware = false }: { trafficAware?: boo
             <h2 className="max-w-md text-balance text-h1 text-[var(--color-plum)]">What we know, and what we don&apos;t.</h2>
             <p className="mt-4 max-w-md text-[15px] leading-relaxed text-[var(--color-plum-600)]">
               {trafficAware
-                ? "ETAs come from the TomTom road network with live traffic. Congestion is measured, not invented."
+                ? "ETAs come from the road network with live traffic (TomTom or Mapbox). Congestion is measured, not invented."
                 : "ETAs come from the OSRM road network. That is real routing, but it is not live traffic. No traffic provider is configured, so the product says so instead of inventing congestion numbers."}
             </p>
             <div className="mt-8 max-w-md space-y-4">

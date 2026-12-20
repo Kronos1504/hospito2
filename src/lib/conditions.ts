@@ -5,8 +5,9 @@ import { getPublicConfig, type CityConfig } from "@/lib/config";
  * ETA conditions: peak-hour and weather adjustments.
  *
  * These are transparent, rule-based estimates, used ONLY when the route is
- * not already traffic-aware (no TomTom key). A traffic-aware route already
- * includes live traffic and weather effects, so no factor is applied there.
+ * not already traffic-aware (no TomTom or Mapbox key configured). A
+ * traffic-aware route already includes live traffic and weather effects, so
+ * no factor is applied there.
  *
  * - Peak hour: fixed IST clock windows with a stated percentage increase.
  * - Weather: Open-Meteo current rainfall at the city centre (no API key).
@@ -138,7 +139,7 @@ export async function getEtaConditions(
   const applied = !trafficAware && (peak.factor > 0 || weatherFactor > 0);
   const notes: string[] = [];
   if (trafficAware) {
-    notes.push("ETA uses live traffic (TomTom). No peak-hour or weather estimate is added.");
+    notes.push("ETA uses live traffic. No peak-hour or weather estimate is added.");
   } else {
     notes.push(`Prototype allowance: ${peak.label} (${peak.window}) +${Math.round(peak.factor * 100)}%`);
     notes.push(

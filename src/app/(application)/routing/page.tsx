@@ -6,6 +6,7 @@ import { serverQuery } from "@/lib/convex/server";
 import { RoutingWorkspace } from "@/components/routing/routing-workspace";
 import { getLiveIncidents } from "@/lib/traffic";
 import { getEtaConditions } from "@/lib/conditions";
+import { hasLiveTraffic } from "@/lib/providers";
 import { Skeleton } from "@/components/ui";
 
 
@@ -16,7 +17,7 @@ export const metadata = { title: "Routing & hazards" };
 
 
 async function Body({ canReport }: { canReport: boolean }) {
-  const trafficAware = Boolean(process.env.TOMTOM_API_KEY);
+  const trafficAware = hasLiveTraffic();
   const [{ hazards, corridors }, liveIncidents, conditions] = await Promise.all([
     serverQuery(api.hazards.list, {}),
     getLiveIncidents(),

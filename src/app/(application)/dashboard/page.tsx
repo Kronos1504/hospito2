@@ -3,6 +3,7 @@ import { redirect } from "next/navigation";
 import { getSessionUser, canDispatch, homeForRole } from "@/lib/auth";
 import { getDashboardData } from "@/lib/data/dashboard";
 import { getPublicConfig } from "@/lib/config";
+import { hasLiveTraffic } from "@/lib/providers";
 import { CommandCenter } from "@/components/dashboard/command-center";
 import { Skeleton } from "@/components/ui";
 
@@ -26,7 +27,7 @@ async function GuardedDashboard() {
   return (
     <CommandCenter
       data={data}
-      trafficAware={Boolean(process.env.TOMTOM_API_KEY)}
+      trafficAware={hasLiveTraffic()}
       cityName={city.name}
     />
   );

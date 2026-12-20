@@ -22,3 +22,9 @@ services:
       # Without it, the patient assistant falls back to rule-based replies.
       - key: GROQ_API_KEY
         sync: false
+      # Optional live-traffic keys (free tiers). Leave empty to use keyless
+      # OSRM/Valhalla road-network ETAs instead.
+      - key: TOMTOM_API_KEY
+        sync: false
+      - key: MAPBOX_ACCESS_TOKEN
+        sync: false

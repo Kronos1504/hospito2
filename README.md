@@ -21,16 +21,17 @@ This matters more than any feature, so it is stated first and shown on every scr
 | BMC ward boundaries (24 wards) | **REAL** | OpenStreetMap / Nominatim polygons |
 | Named localities (224) | **REAL** | OpenStreetMap |
 | Arterial corridors (WEH, EEH, LBS, JVLR, Sion-Panvel, SCLR, Andheri-Kurla) | **REAL** | OpenStreetMap |
-| Road routing and ETAs | **REAL** | OSRM public server (road network, **not** traffic-aware) |
+| Road routing and ETAs | **REAL** | OSRM public server; Valhalla public server as keyless fallback (road network, **not** traffic-aware) |
+| Ambulance scene ETAs | **REAL when configured** | One matrix call from available ambulances to the incident: TomTom/Mapbox live traffic, else OSRM/Valhalla road network + stated peak/weather allowance |
 | Address search | **REAL** | TomTom Geocoding + Places when configured, Nominatim fallback |
 | Basemap tiles | **REAL** | OpenFreeMap (OpenStreetMap data) |
 | Hospital capacity, beds, specialists, equipment | **SIMULATED** | Deterministic seed, labelled `simulated` |
 | Ambulance positions and crews | **SIMULATED** | Seeded at real Mumbai landmarks |
 | Historical case records | **SIMULATED** | Seeded for analytics |
-| Live traffic | **REAL when configured** | TomTom Routing API (`traffic=true`); without a key, no provider and the UI says so |
+| Live traffic | **REAL when configured** | TomTom Routing/Matrix (live traffic) or Mapbox `driving-traffic` (free keys); otherwise OSRM/Valhalla road network + peak/weather estimate |
 | Live traffic incidents | **REAL when configured** | TomTom Traffic API, Mumbai bounding box |
 | Traffic-flow overlay | **REAL when configured** | TomTom traffic-flow tiles, server-proxied |
-| 15-minute reachable area | **REAL when configured** | TomTom Reachable Range API, live traffic |
+| 15-minute reachable area | **REAL** | TomTom Reachable Range (live traffic) when configured; Valhalla isochrone (road network, not traffic-aware) otherwise |
 | SMS / email delivery | **NOT CONFIGURED** | In-app notifications only |
 
 No real hospital's capacity is asserted anywhere. Every capacity row carries
@@ -44,7 +45,7 @@ No real hospital's capacity is asserted anywhere. Every capacity row carries
 - **Tailwind CSS 4** with a token system derived from the design reference
 - **Convex**: reactive database, typed queries/mutations, password auth
 - **MapLibre GL JS** + OpenFreeMap tiles
-- **OSRM** for road routing, **TomTom** when configured, **Nominatim** fallback for geocoding
+- **OSRM** + **Valhalla** (keyless) for road routing and matrices, **TomTom** or **Mapbox** (free keys) for live-traffic ETAs, **Nominatim** fallback for geocoding
 - **Recharts** for analytics, **MapLibre** for maps
 - **three.js / React Three Fiber / drei** for the landing scene
 - **Zustand / TanStack Query** available; server components carry most state
@@ -70,16 +71,19 @@ NEXT_PUBLIC_CONVEX_SITE_URL=https://precise-grasshopper-785.convex.site
 
 # Optional: demo password prefill on /login (never commit a real secret)
 NEXT_PUBLIC_DEMO_PASSWORD=
-# Optional: override the routing provider
+# Optional: override the keyless routing providers (road network only)
 OSRM_BASE_URL=https://router.project-osrm.org
-# Optional: live traffic-aware ETAs (free key at https://developer.tomtom.com/)
-TOMTOM_API_KEY=<your-key>
+VALHALLA_BASE_URL=https://valhalla1.openstreetmap.de
+# Optional: free live-traffic keys (server-side only; pick one or both)
+TOMTOM_API_KEY=<your-key>            # https://developer.tomtom.com/
+MAPBOX_ACCESS_TOKEN=<your-token>     # https://account.mapbox.com/
 ```
 
-With `TOMTOM_API_KEY` set, the key stays server-side and enables:
+With `TOMTOM_API_KEY` (free tier, 2,500 requests/day) set, the key stays
+server-side and enables:
 
-- **Matrix Routing v2** — one live-traffic matrix call per match; route geometry
-  is fetched only for the recommended hospital (12 calls become 2)
+- **Matrix Routing v2** — one live-traffic matrix call per hospital match and
+  per ambulance scene-ETA calculation
 - **Routing API** — traffic-aware route geometry and fallback ETAs
 - **Traffic incidents** — real incidents merged into Routes & hazards
 - **Traffic flow** — congestion tiles proxied through `/api/traffic/flow`
@@ -87,7 +91,15 @@ With `TOMTOM_API_KEY` set, the key stays server-side and enables:
 - **Search + Places + Reverse Geocoding** — address search, landmark/POI search
   (e.g. "Hindmata Cinema"), and addresses for dropped pins (Nominatim fallback)
 
-Without it, OSRM road-network routing is used and labelled as not traffic-aware.
+With `MAPBOX_ACCESS_TOKEN` (free tier, 100k requests/month) set instead (or as
+fallback), the **Mapbox driving-traffic Directions and Matrix APIs** provide
+traffic-aware route geometry and ETAs.
+
+Without either key, matching and ambulance scene ETAs use keyless OSRM
+(route + `/table` matrix) with the Valhalla public server as fallback, plus the
+stated peak-hour and Open-Meteo rainfall allowance. The 15-minute reachable area
+falls back to a keyless Valhalla isochrone. All of it is labelled as not
+traffic-aware.
 
 Never put a service-role key in `NEXT_PUBLIC_*` or in client code. The app only
 ever uses the publishable key; all authorisation is enforced in the database.
@@ -222,9 +234,12 @@ auditable access.
 
 - **No live hospital integration.** Capacity is simulated. A real deployment needs
   per-hospital feeds or a manual confirmation workflow (the manual path exists).
-- **Live traffic is optional.** With `TOMTOM_API_KEY`, ETAs are traffic-aware.
-  Without it, ETAs are OSRM road-network estimates. The UI never invents
-  congestion values either way.
+- **Live traffic is optional.** With `TOMTOM_API_KEY` or `MAPBOX_ACCESS_TOKEN`,
+  hospital and ambulance scene ETAs are traffic-aware. Without either, ETAs are
+  OSRM/Valhalla road-network estimates plus the stated peak/weather allowance.
+  The UI never invents congestion values either way.
+- **Ambulance positions are simulated.** Scene ETAs are real road ETAs from the
+  stored (seeded) vehicle coordinates; they are only as fresh as those positions.
 - **No SMS/email.** Notifications are in-app; delivery logs record `not_configured`
   for external channels.
 - **Requirement templates are unvalidated.** They are marked
@@ -264,7 +279,11 @@ src/
     convex/server.ts      server-side query/mutation helpers
     data/                 server-side data access per module
     matching.ts          routing + ranking
-    routing.ts           OSRM provider abstraction
+    ambulance-eta.ts     ambulance → scene ETAs from one matrix call
+    routing.ts           routing providers (TomTom, Mapbox, OSRM, Valhalla)
+    matrix.ts            matrix providers (TomTom, Mapbox, OSRM, Valhalla)
+    providers.ts         configured live-traffic provider check
+    valhalla.ts          keyless Valhalla client + isochrone parser
     domain.ts            enums, labels, colours
     auth.ts              session + role helpers
 convex/
@@ -309,7 +328,8 @@ not secrets):
 NEXT_PUBLIC_CONVEX_URL=https://precise-grasshopper-785.convex.cloud
 NEXT_PUBLIC_CONVEX_SITE_URL=https://precise-grasshopper-785.convex.site
 NEXT_PUBLIC_DEMO_PASSWORD=HospitoDemo2026   # optional demo sign-in prefill
-TOMTOM_API_KEY=                             # optional live traffic (not required)
+TOMTOM_API_KEY=                             # optional live traffic (free key)
+MAPBOX_ACCESS_TOKEN=                        # optional live traffic (free token)
 GROQ_API_KEY=                               # secret: paste in Render dashboard, not in git
 ```
 

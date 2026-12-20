@@ -220,7 +220,10 @@ export const recordMatchingRun = mutation({
         trafficAware: route.trafficAware,
         confidence: route.confidence,
         isCurrent: true,
-        source: routingProvider === "osrm_public" || routingProvider === "tomtom_matrix" ? "real" : "unknown",
+        source: routingProvider && [
+          "osrm_public", "osrm_table", "valhalla_public", "valhalla_matrix",
+          "tomtom", "tomtom_matrix", "mapbox", "mapbox_matrix", "mixed",
+        ].includes(routingProvider) ? "real" : "unknown",
         computedAt: now,
         requestedBy: user.userId,
         note: `Matching run ${runId}`,

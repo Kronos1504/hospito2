@@ -16,6 +16,7 @@ import {
 } from "@/lib/domain";
 import { clockTime, cn, formatDistance, formatMinutes, fullDateTime, relativeTime } from "@/lib/utils";
 import type { Candidate, MatchResult } from "@/lib/matching";
+import type { AmbulanceSceneEtas } from "@/lib/ambulance-eta";
 import { PreAlertReviewNotice } from "@/components/prealerts/prealert-review-notice";
 import type {
   CaseDetail, CaseRequirement, CaseVitalsRow, CaseFamilyLink, CaseMatchingRun,
@@ -32,6 +33,8 @@ type AmbulanceRow = {
   base_name: string | null;
   gps_status: string;
   last_location_at: string | null;
+  lat: number | null;
+  lon: number | null;
   equipment: string[];
 };
 
@@ -78,6 +81,7 @@ export function CaseWorkspace({
   ambulanceAssignments,
   handoff,
   ambulances,
+  ambulanceEtas,
   canDispatch,
   canHospital,
   hospitalName,
@@ -109,6 +113,7 @@ export function CaseWorkspace({
   }>;
   handoff: Record<string, unknown> | null;
   ambulances: AmbulanceRow[];
+  ambulanceEtas: AmbulanceSceneEtas | null;
   canDispatch: boolean;
   canHospital: boolean;
   hospitalName: string | null;
@@ -129,6 +134,7 @@ export function CaseWorkspace({
   const [handoffClinician, setHandoffClinician] = useState("");
   const [handoffNotes, setHandoffNotes] = useState("");
   const [reachArea, setReachArea] = useState<[number, number][] | null>(null);
+  const [reachSource, setReachSource] = useState<string | null>(null);
   const [identity, setIdentity] = useState<{
     patient_name: string | null; caller_name: string | null; caller_phone: string | null;
     relation_to_patient: string | null; notes: string | null; updated_at: string | null;
@@ -150,6 +156,23 @@ export function CaseWorkspace({
   const canReadyPre = ["SENT", "DELIVERED", "ACKNOWLEDGED", "ACCEPTED", "PREPARING"].includes(preStatus);
   const activeHospitalAssignment = hospitalAssignments.find((h) => ["approved", "confirmed"].includes(h.status)) ?? null;
   const activeAmbulanceAssignment = ambulanceAssignments.find((a) => ["pending_acceptance", "accepted"].includes(a.status)) ?? null;
+  const availableAmbulances = useMemo(
+    () =>
+      ambulances
+        .filter((a) => a.status === "available")
+        .map((a) => ({ ambulance: a, eta: ambulanceEtas?.byId[a.id] ?? null }))
+        .sort(
+          (x, y) =>
+            (x.eta?.etaMinutes ?? Infinity) - (y.eta?.etaMinutes ?? Infinity) ||
+            x.ambulance.call_sign.localeCompare(y.ambulance.call_sign),
+        ),
+    [ambulances, ambulanceEtas],
+  );
+  const ambulanceEtaNote = ambulanceEtas?.trafficAware
+    ? "live traffic-aware ETA"
+    : ambulanceEtas?.conditionsApplied.length
+      ? `road ETA + ${ambulanceEtas.conditionsApplied.join(", ")} allowance`
+      : "road-network ETA, not traffic-aware";
 
   useEffect(() => {
     if (detail.lat === null || detail.lon === null) return;
@@ -158,7 +181,10 @@ export function CaseWorkspace({
       signal: controller.signal,
     })
       .then((res) => res.json())
-      .then((json: { boundary?: [number, number][] | null }) => setReachArea(json.boundary ?? null))
+      .then((json: { boundary?: [number, number][] | null; source?: string | null }) => {
+        setReachArea(json.boundary ?? null);
+        setReachSource(json.source ?? null);
+      })
       .catch(() => {});
     return () => controller.abort();
   }, [detail.lat, detail.lon]);
@@ -777,7 +803,9 @@ export function CaseWorkspace({
             />
             {areas.length > 0 && (
               <p className="px-1 text-[10.5px] text-[var(--color-plum-400)]">
-                Shaded area: 15-minute drive from the incident with live traffic (TomTom Reachable Range).
+                {reachSource === "tomtom"
+                  ? "Shaded area: 15-minute drive from the incident with live traffic (TomTom Reachable Range)."
+                  : "Shaded area: 15-minute drive from the incident on the road network (Valhalla isochrone, not traffic-aware)."}
               </p>
             )}
             <Card className="p-4">
@@ -811,35 +839,41 @@ export function CaseWorkspace({
       {tab === "dispatch" && (
         <div className="grid gap-4 xl:grid-cols-2">
           <Card>
-            <CardHeader title="Ambulance assignment" subtitle="Available vehicles, nearest first by scene ETA" />
+            <CardHeader
+              title="Ambulance assignment"
+              subtitle={`Available vehicles, nearest first by scene ETA${ambulanceEtas ? ` · ${ambulanceEtaNote}` : ""}`}
+            />
             <div className="space-y-1.5 px-4 pb-4">
-              {ambulances.filter((a) => a.status === "available").length === 0 ? (
+              {availableAmbulances.length === 0 ? (
                 <EmptyState title="No ambulances available" description="Every vehicle is committed, offline or out of service." icon={<Ambulance className="size-6" />} />
               ) : (
-                ambulances
-                  .filter((a) => a.status === "available")
-                  .map((a) => (
-                    <div key={a.id} className="flex flex-wrap items-center justify-between gap-2 rounded-[var(--radius-tile)] border border-[var(--color-hairline)] px-3 py-2">
-                      <div className="min-w-0">
-                        <p className="font-mono text-[12.5px] font-semibold text-[var(--color-plum)]">{a.call_sign}</p>
-                        <p className="text-[11px] text-[var(--color-plum-600)]">
-                          {VEHICLE_CATEGORY_LABEL[a.vehicle_category] ?? a.vehicle_category} · {a.base_name ?? "Depot"} ·{" "}
-                          {a.gps_status === "ok" ? `GPS ${relativeTime(a.last_location_at, nowMs)}` : `GPS ${a.gps_status}`}
-                        </p>
-                      </div>
-                      {canDispatch && (
-                        <Button
-                          size="sm"
-                          variant="secondary"
-                          onClick={() => assign(a.id, null)}
-                          loading={busy === "assign_ambulance"}
-                          disabled={detail.status === "CLOSED" || detail.status === "CANCELLED"}
-                        >
-                          Assign
-                        </Button>
-                      )}
+                availableAmbulances.map(({ ambulance: a, eta }) => (
+                  <div key={a.id} className="flex flex-wrap items-center justify-between gap-2 rounded-[var(--radius-tile)] border border-[var(--color-hairline)] px-3 py-2">
+                    <div className="min-w-0">
+                      <p className="font-mono text-[12.5px] font-semibold text-[var(--color-plum)]">{a.call_sign}</p>
+                      <p className="text-[11px] text-[var(--color-plum-600)]">
+                        {VEHICLE_CATEGORY_LABEL[a.vehicle_category] ?? a.vehicle_category} · {a.base_name ?? "Depot"} ·{" "}
+                        {a.gps_status === "ok" ? `GPS ${relativeTime(a.last_location_at, nowMs)}` : `GPS ${a.gps_status}`}
+                      </p>
+                      <p className="tnum text-[11px] text-[var(--color-plum-600)]">
+                        {eta
+                          ? `Scene ETA ${eta.etaMinutes} min · ${formatDistance(eta.distanceKm)}`
+                          : "Scene ETA unavailable"}
+                      </p>
                     </div>
-                  ))
+                    {canDispatch && (
+                      <Button
+                        size="sm"
+                        variant="secondary"
+                        onClick={() => assign(a.id, eta?.etaMinutes ?? null)}
+                        loading={busy === "assign_ambulance"}
+                        disabled={detail.status === "CLOSED" || detail.status === "CANCELLED"}
+                      >
+                        Assign
+                      </Button>
+                    )}
+                  </div>
+                ))
               )}
             </div>
           </Card>
