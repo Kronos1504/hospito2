@@ -105,7 +105,7 @@ export function EmergencyAnalyticsPanel({ analytics }: { analytics: DashboardDat
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
           <h2 className="text-[14px] font-semibold tracking-[-0.01em] text-slate-100">Emergency Analytics</h2>
-          <p className="mt-0.5 text-[11px] text-slate-400">Incoming vs resolved emergencies · simulated history</p>
+          <p className="mt-0.5 text-[11px] text-slate-400">Incoming vs resolved emergencies · from case records</p>
         </div>
         <div
           role="group"

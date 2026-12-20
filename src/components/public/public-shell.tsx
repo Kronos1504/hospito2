@@ -221,7 +221,7 @@ export function DashboardShell({
               <p className="text-[11px] text-slate-400">Emergency Network</p>
               <p className="mt-2 inline-flex items-center gap-1.5 text-[10.5px] font-medium text-emerald-400">
                 <span className="size-1.5 rounded-full bg-emerald-400" />
-                Simulated demo feed
+                Simulated capacity &amp; fleet
               </p>
             </div>
           </div>
@@ -266,11 +266,11 @@ export function DashboardShell({
 
           <div className="ml-auto flex items-center gap-1.5 sm:gap-2.5">
             <span
-              title="Capacity, fleet and activity figures are simulated for this demonstration — not a live hospital feed."
+              title="Capacity, fleet positions and incident map locations are simulated for this demonstration. Analytics and activity are computed from the network's case records."
               className="hidden items-center gap-1.5 rounded-full border border-amber-400/25 bg-amber-400/10 px-2.5 py-1 text-[10.5px] font-medium text-amber-300 xl:inline-flex"
             >
               <Info className="size-3" />
-              Demo data · simulated
+              Simulated capacity
             </span>
 
             <div className="relative">

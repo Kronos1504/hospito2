@@ -36,6 +36,9 @@ export function PublicDashboard({ data }: { data: DashboardData }) {
 
   const { stats } = data;
   const has = data.available;
+  const hasAnalytics = data.analytics["24h"].length > 0;
+  const emergenciesDelta = stats.emergencies.delta;
+  const responseDelta = stats.responseTime.deltaPct;
 
   const scrollTo = (target: "top" | "activity" | "analytics") => {
     if (target === "top") {
@@ -73,11 +76,21 @@ export function PublicDashboard({ data }: { data: DashboardData }) {
             tone="rose"
             value={has ? String(stats.emergencies.value) : "—"}
             delta={
-              has
-                ? { text: `+${stats.emergencies.delta}`, direction: "up", tone: "rose" }
+              has && emergenciesDelta !== null && emergenciesDelta !== 0
+                ? {
+                    text: `${emergenciesDelta > 0 ? "+" : ""}${emergenciesDelta}`,
+                    direction: emergenciesDelta > 0 ? "up" : "down",
+                    tone: "rose",
+                  }
                 : undefined
             }
-            sub={has ? "vs previous period · simulated" : "Snapshot unavailable"}
+            sub={
+              has
+                ? hasAnalytics
+                  ? "new cases last 24h vs prior 24h"
+                  : "active cases · case records"
+                : "Snapshot unavailable"
+            }
             trend={stats.emergencies.trend}
             trendColor="#f43f5e"
           />
@@ -86,11 +99,6 @@ export function PublicDashboard({ data }: { data: DashboardData }) {
             icon={<Ambulance />}
             tone="blue"
             value={has ? String(stats.ambulances.total) : "—"}
-            delta={
-              has
-                ? { text: `+${stats.ambulances.delta}`, direction: "up", tone: "blue" }
-                : undefined
-            }
             sub={
               has
                 ? `${stats.ambulances.available} available · ${stats.ambulances.responding} responding`
@@ -118,18 +126,28 @@ export function PublicDashboard({ data }: { data: DashboardData }) {
             label="Avg Response Time"
             icon={<Clock />}
             tone="sky"
-            value={has ? stats.responseTime.minutes.toFixed(1) : "—"}
-            valueSuffix={has ? "min" : undefined}
+            value={
+              has && stats.responseTime.minutes !== null
+                ? stats.responseTime.minutes.toFixed(1)
+                : "—"
+            }
+            valueSuffix={has && stats.responseTime.minutes !== null ? "min" : undefined}
             delta={
-              has
+              has && responseDelta !== null && responseDelta !== 0
                 ? {
-                    text: `${stats.responseTime.deltaPct}%`,
-                    direction: "down",
-                    tone: "emerald",
+                    text: `${Math.abs(responseDelta)}%`,
+                    direction: responseDelta < 0 ? "down" : "up",
+                    tone: responseDelta < 0 ? "emerald" : "rose",
                   }
                 : undefined
             }
-            sub={has ? "vs previous period · simulated" : "Snapshot unavailable"}
+            sub={
+              has
+                ? stats.responseTime.minutes !== null
+                  ? "median call → on-scene · 30 days"
+                  : "no on-scene timestamps yet"
+                : "Snapshot unavailable"
+            }
             trend={stats.responseTime.trend}
             trendColor="#38bdf8"
           />
@@ -217,7 +235,8 @@ export function PublicDashboard({ data }: { data: DashboardData }) {
             Map data © OpenStreetMap contributors · OpenFreeMap · In an emergency, call 108
           </p>
           <p className="flex flex-wrap items-center gap-1.5">
-            Demonstration dashboard — capacity, fleet and activity figures are simulated ·
+            Demonstration dashboard — capacity, fleet and map positions are simulated; analytics
+            are computed from case records ·
             <Link
               href="/privacy"
               className="font-medium text-slate-400 underline-offset-2 hover:text-slate-200 hover:underline"

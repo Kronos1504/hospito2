@@ -3,12 +3,12 @@
  *
  * One shared source for every number, list, marker, chart series and activity
  * item on the public Mumbai Emergency Network dashboard. Hospital names,
- * locations, ownership, ICU counts and active case summaries come from the
- * public Convex snapshot (`hospitals.publicNetwork`). Values the public query
- * does not expose (per-ambulance telemetry, response-time trends, historical
- * analytics, activity timestamps) are derived deterministically from that same
- * snapshot so the dashboard stays internally consistent, and everything is
- * labelled simulated in the UI.
+ * locations, ownership, ICU counts, active case summaries, analytics
+ * aggregates and the recent activity feed come from the public Convex snapshot
+ * (`hospitals.publicNetwork`). Still derived deterministically and labelled
+ * simulated in the UI: per-unit ambulance positions and assignments, which are
+ * approximated from fleet counts, and general-area incident coordinates, which
+ * are approximated from the case's locality or ward (never exact addresses).
  *
  * Pure module: no server-only imports, safe to unit test and to import types
  * from client components.
@@ -113,8 +113,9 @@ export type DashboardData = {
   city: string;
   generatedAt: string;
   stats: {
-    emergencies: { value: number; delta: number; trend: number[] };
-    ambulances: { total: number; available: number; responding: number; delta: number; trend: number[] };
+    /** delta = new cases in the last 24h minus the prior 24h; null when the snapshot has no analytics. */
+    emergencies: { value: number; delta: number | null; trend: number[] };
+    ambulances: { total: number; available: number; responding: number; trend: number[] };
     hospitals: {
       total: number;
       ready: number;
@@ -124,7 +125,8 @@ export type DashboardData = {
       pct: number;
       trend: number[];
     };
-    responseTime: { minutes: number; deltaPct: number; trend: number[] };
+    /** Median minutes from call to ambulance on scene; null until cases carry on-scene timestamps. */
+    responseTime: { minutes: number | null; deltaPct: number | null; trend: number[] };
   };
   hospitals: PublicHospital[];
   featuredIds: string[];
@@ -170,11 +172,36 @@ export type DashboardSnapshot = {
     locality: string | null;
     wardCode: string | null;
     hospitalName: string | null;
+    ambulanceCode?: string | null;
     etaAt: string | null;
     createdAt: string;
     provenance: string;
   }>;
   activeCount: number;
+  /** Real aggregates over case records (IST day/hour buckets, response medians). */
+  analytics?: {
+    daily: Array<{ day: string; incoming: number; resolved: number }>;
+    hourly: Array<{ hour: number; incoming: number; resolved: number }>;
+    newLast24h: number;
+    newPrev24h: number;
+    response: {
+      medianMin: number | null;
+      deltaPct: number | null;
+      trend: Array<{ day: string; medianMin: number | null }>;
+    };
+  };
+  /** Recent network events built from real case timestamps; no identity or case numbers. */
+  activity?: Array<{
+    id: string;
+    kind: "reported" | "dispatched" | "arrived" | "resolved";
+    at: string;
+    category: string;
+    acuity: string;
+    locality: string | null;
+    wardCode: string | null;
+    hospitalName: string | null;
+    ambulanceCode: string | null;
+  }>;
 };
 
 export const HOSPITAL_STATUS_META: Record<HospitalStatus, { label: string; color: string }> = {
@@ -332,7 +359,6 @@ const ASSIGNED_CASE_STATUSES = new Set([
   "ARRIVED",
 ]);
 
-const RESPONDING_STATUSES = new Set(["AMBULANCE_ASSIGNED", "EN_ROUTE_TO_SCENE"]);
 const TRANSPORTING_STATUSES = new Set(["PATIENT_ONBOARD", "EN_ROUTE_TO_HOSPITAL"]);
 
 /** Status a hospital presents publicly: fresh readiness wins, otherwise its receiving status. */
@@ -379,10 +405,6 @@ function mulberry32(seed: number) {
 
 function clampInt(n: number) {
   return Math.max(0, Math.round(n));
-}
-
-function round1(n: number) {
-  return Math.round(n * 10) / 10;
 }
 
 function resolvePlace(locality: string | null, wardCode: string | null, rng: () => number) {
@@ -462,45 +484,98 @@ export function buildIncidentRoutes(
   return routes;
 }
 
-function buildAnalytics(now: Date, rng: () => number): Record<PeriodKey, SeriesPoint[]> {
-  const noise = (amp: number) => Math.round((rng() - 0.5) * 2 * amp);
+const WEEKDAYS_SHORT = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
+const MONTHS_SHORT = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
 
-  const labels24 = ["12AM", "2AM", "4AM", "6AM", "8AM", "10AM", "12PM", "2PM", "4PM", "6PM", "8PM", "10PM"];
-  const incoming24 = [5, 3, 3, 4, 8, 13, 17, 16, 18, 22, 17, 12];
-  const resolved24 = [3, 2, 2, 3, 6, 10, 14, 13, 15, 18, 16, 13];
-  const s24 = labels24.map((label, i) => ({
-    label,
-    incoming: clampInt(incoming24[i] + noise(2)),
-    resolved: clampInt(resolved24[i] + noise(2)),
+/** Weekday of an IST calendar day key (YYYY-MM-DD); parsed as UTC so the browser timezone never shifts it. */
+function weekdayShort(day: string): string {
+  return WEEKDAYS_SHORT[new Date(`${day}T00:00:00Z`).getUTCDay()];
+}
+
+function dayMonth(day: string): string {
+  const d = new Date(`${day}T00:00:00Z`);
+  return `${d.getUTCDate()} ${MONTHS_SHORT[d.getUTCMonth()]}`;
+}
+
+function hourLabel(hour: number): string {
+  const h = ((hour % 24) + 24) % 24;
+  if (h === 0) return "12AM";
+  if (h === 12) return "12PM";
+  return h < 12 ? `${h}AM` : `${h - 12}PM`;
+}
+
+/**
+ * Series for the Emergency Analytics chart. Every point is a real count of
+ * case records from the public snapshot; an empty set means the backend did not
+ * provide analytics, and the panel shows its unavailable note.
+ */
+export function buildAnalytics(
+  analytics: DashboardSnapshot["analytics"],
+): Record<PeriodKey, SeriesPoint[]> {
+  if (!analytics) return { "24h": [], "7d": [], "30d": [] };
+
+  const s24: SeriesPoint[] = analytics.hourly.map((h) => ({
+    label: hourLabel(h.hour),
+    incoming: clampInt(h.incoming),
+    resolved: clampInt(h.resolved),
   }));
 
-  const dayLabels = Array.from({ length: 7 }, (_, i) => {
-    const d = new Date(now);
-    d.setDate(d.getDate() - (6 - i));
-    return d.toLocaleDateString("en-IN", { weekday: "short" });
-  });
-  const incoming7 = [16, 18, 21, 19, 23, 26, 22];
-  const resolved7 = [14, 16, 18, 17, 20, 23, 21];
-  const s7 = dayLabels.map((label, i) => ({
-    label,
-    incoming: clampInt(incoming7[i] + noise(3)),
-    resolved: clampInt(resolved7[i] + noise(3)),
+  const s7: SeriesPoint[] = analytics.daily.slice(-7).map((d) => ({
+    label: weekdayShort(d.day),
+    incoming: clampInt(d.incoming),
+    resolved: clampInt(d.resolved),
   }));
 
-  const labels30 = Array.from({ length: 10 }, (_, i) => {
-    const d = new Date(now);
-    d.setDate(d.getDate() - (27 - i * 3));
-    return d.toLocaleDateString("en-IN", { day: "numeric", month: "short" });
-  });
-  const incoming30 = [58, 62, 55, 64, 70, 66, 72, 68, 75, 71];
-  const resolved30 = [52, 57, 51, 58, 63, 61, 66, 63, 69, 67];
-  const s30 = labels30.map((label, i) => ({
-    label,
-    incoming: clampInt(incoming30[i] + noise(6)),
-    resolved: clampInt(resolved30[i] + noise(6)),
-  }));
+  const last30 = analytics.daily.slice(-30);
+  const s30: SeriesPoint[] = [];
+  for (let i = 0; i < last30.length; i += 3) {
+    const chunk = last30.slice(i, i + 3);
+    s30.push({
+      label: dayMonth(chunk[0].day),
+      incoming: chunk.reduce((sum, d) => sum + d.incoming, 0),
+      resolved: chunk.reduce((sum, d) => sum + d.resolved, 0),
+    });
+  }
 
   return { "24h": s24, "7d": s7, "30d": s30 };
+}
+
+function asSeverity(acuity: string): EmergencySeverity {
+  return (["critical", "serious", "stable", "unknown"] as const).includes(acuity as EmergencySeverity)
+    ? (acuity as EmergencySeverity)
+    : "unknown";
+}
+
+/** Maps the snapshot's real timestamped events to display rows. */
+export function buildActivity(events: DashboardSnapshot["activity"]): ActivityEvent[] {
+  if (!events) return [];
+  return events.map((e) => {
+    const area =
+      e.locality ?? (e.wardCode ? WARD_AREAS[e.wardCode]?.label ?? `Ward ${e.wardCode}` : "Mumbai");
+    const category = categoryMeta(e.category);
+    const severity = asSeverity(e.acuity);
+    let title: string;
+    let detail: string;
+    switch (e.kind) {
+      case "reported":
+        title = `Emergency reported — ${category.label}`;
+        detail = `${area} · ${SEVERITY_META[severity].label} severity`;
+        break;
+      case "dispatched":
+        title = e.ambulanceCode ? `Ambulance ${e.ambulanceCode} dispatched` : "Ambulance dispatched";
+        detail = `${category.label} · ${area}`;
+        break;
+      case "arrived":
+        title = "Ambulance arrived at hospital";
+        detail = `${e.hospitalName ?? "Receiving hospital"} · ${area}`;
+        break;
+      case "resolved":
+        title = e.hospitalName ? `Patient handed off — ${e.hospitalName}` : "Patient handoff completed";
+        detail = `${category.label} · ${area}`;
+        break;
+    }
+    return { id: e.id, kind: e.kind, time: e.at, title, detail, area };
+  });
 }
 
 function emptyDashboard(now: Date): DashboardData {
@@ -510,10 +585,10 @@ function emptyDashboard(now: Date): DashboardData {
     city: "Mumbai",
     generatedAt: now.toISOString(),
     stats: {
-      emergencies: { value: 0, delta: 0, trend: [] },
-      ambulances: { total: 0, available: 0, responding: 0, delta: 0, trend: [] },
+      emergencies: { value: 0, delta: null, trend: [] },
+      ambulances: { total: 0, available: 0, responding: 0, trend: [] },
       hospitals: { total: 0, ready: 0, limited: 0, unavailable: 0, unknown: 0, pct: 0, trend: [] },
-      responseTime: { minutes: 0, deltaPct: 0, trend: [] },
+      responseTime: { minutes: null, deltaPct: null, trend: [] },
     },
     hospitals: [],
     featuredIds: [],
@@ -530,7 +605,6 @@ export function buildPublicDashboard(snapshot: DashboardSnapshot | null, now: Da
 
   const nowMs = now.getTime();
   const dayKey = now.toISOString().slice(0, 10);
-  const rng = mulberry32(hashString(`golden-hour:${dayKey}`));
 
   // ---- Featured hospitals (prominent real hospitals from the dataset) ----
   const usedIds = new Set<string>();
@@ -623,19 +697,11 @@ export function buildPublicDashboard(snapshot: DashboardSnapshot | null, now: Da
     )
       ? (c.acuity as EmergencySeverity)
       : "unknown";
-    const assigned = ASSIGNED_CASE_STATUSES.has(c.status);
+    const etaMs = c.etaAt ? Date.parse(c.etaAt) : NaN;
     const etaMinutes =
-      assigned && (RESPONDING_STATUSES.has(c.status) || TRANSPORTING_STATUSES.has(c.status))
-        ? 3 + Math.floor(r() * 12)
+      Number.isFinite(etaMs) && etaMs > nowMs
+        ? Math.max(1, Math.round((etaMs - nowMs) / 60_000))
         : null;
-    const ageWindow = RESPONDING_STATUSES.has(c.status)
-      ? [8, 24]
-      : TRANSPORTING_STATUSES.has(c.status)
-        ? [20, 48]
-        : c.status === "NEW" || c.status === "TRIAGED"
-          ? [2, 9]
-          : [10, 40];
-    const reportedAt = new Date(nowMs - (ageWindow[0] + Math.floor(r() * (ageWindow[1] - ageWindow[0]))) * 60_000).toISOString();
     return {
       id: c.id,
       ref: `#MH-${1000 + (hashString(c.id) % 9000)}`,
@@ -650,9 +716,10 @@ export function buildPublicDashboard(snapshot: DashboardSnapshot | null, now: Da
       statusLabel: CASE_STATUS_LABEL[c.status as CaseStatus] ?? c.status,
       hospitalName: c.hospitalName,
       hospitalId: c.hospitalName ? hospitalIdByName.get(c.hospitalName) ?? null : null,
-      ambulanceCode: null,
+      ambulanceCode: c.ambulanceCode ?? null,
       etaMinutes,
-      reportedAt,
+      // Real report time from the case record (never a simulated age).
+      reportedAt: c.createdAt,
     };
   });
 
@@ -663,12 +730,26 @@ export function buildPublicDashboard(snapshot: DashboardSnapshot | null, now: Da
   const outOfServiceUnits = Math.min(clampInt(fleet.outOfService), Math.max(0, totalUnits - offlineUnits));
   const inService = Math.max(0, totalUnits - offlineUnits - outOfServiceUnits);
   const codes = Array.from({ length: totalUnits }, (_, i) => `MH-${String(i + 1).padStart(2, "0")}`);
+  const usedCodes = new Set<string>();
+  const takeDerivedCode = (): string | null => {
+    const code = codes.find((c) => !usedCodes.has(c));
+    if (code) usedCodes.add(code);
+    return code ?? null;
+  };
   const ambulances: PublicAmbulance[] = [];
 
-  let cursor = 0;
+  let assignedUnits = 0;
   for (const emergency of emergencies) {
-    if (cursor >= inService || !ASSIGNED_CASE_STATUSES.has(emergency.status)) continue;
-    const code = codes[cursor];
+    if (!ASSIGNED_CASE_STATUSES.has(emergency.status)) continue;
+    const realCode = emergency.ambulanceCode ?? null;
+    if (!realCode && assignedUnits >= inService) continue;
+    if (realCode && usedCodes.has(realCode)) {
+      emergency.ambulanceCode = null;
+      continue;
+    }
+    const code = realCode ?? takeDerivedCode();
+    if (!code) continue;
+    usedCodes.add(code);
     const r = mulberry32(hashString(`amb:${code}:${dayKey}`));
     const status: AmbulanceStatus =
       emergency.status === "ARRIVED"
@@ -678,6 +759,7 @@ export function buildPublicDashboard(snapshot: DashboardSnapshot | null, now: Da
           : "responding";
     emergency.ambulanceCode = code;
     // Offset the responding unit ~1–2 km from the scene so both markers stay clickable.
+    // (Incident and unit positions are approximated; the snapshot carries no GPS feeds.)
     const offLat = (r() < 0.5 ? -1 : 1) * (0.009 + r() * 0.008);
     const offLon = (r() < 0.5 ? -1 : 1) * (0.009 + r() * 0.008);
     ambulances.push({
@@ -691,12 +773,13 @@ export function buildPublicDashboard(snapshot: DashboardSnapshot | null, now: Da
       assignment: `Case ${emergency.ref} · ${emergency.categoryLabel}`,
       caseId: emergency.id,
     });
-    cursor += 1;
+    assignedUnits += 1;
   }
 
-  const availableSlots = Math.max(0, inService - cursor);
+  const availableSlots = Math.max(0, inService - assignedUnits);
   for (let i = 0; i < availableSlots; i++) {
-    const code = codes[cursor + i];
+    const code = takeDerivedCode();
+    if (!code) break;
     const r = mulberry32(hashString(`amb:${code}:${dayKey}`));
     const area = MUMBAI_AREAS[(i * 3 + 2) % MUMBAI_AREAS.length];
     ambulances.push({
@@ -711,10 +794,10 @@ export function buildPublicDashboard(snapshot: DashboardSnapshot | null, now: Da
       caseId: null,
     });
   }
-  cursor += availableSlots;
 
   for (let i = 0; i < offlineUnits; i++) {
-    const code = codes[cursor + i];
+    const code = takeDerivedCode();
+    if (!code) break;
     const area = MUMBAI_AREAS[(i * 5 + 19) % MUMBAI_AREAS.length];
     ambulances.push({
       id: `amb-${code}`,
@@ -728,10 +811,10 @@ export function buildPublicDashboard(snapshot: DashboardSnapshot | null, now: Da
       caseId: null,
     });
   }
-  cursor += offlineUnits;
 
   for (let i = 0; i < outOfServiceUnits; i++) {
-    const code = codes[cursor + i];
+    const code = takeDerivedCode();
+    if (!code) break;
     const area = MUMBAI_AREAS[(i * 7 + 11) % MUMBAI_AREAS.length];
     ambulances.push({
       id: `amb-${code}`,
@@ -751,29 +834,24 @@ export function buildPublicDashboard(snapshot: DashboardSnapshot | null, now: Da
     (a) => a.status === "responding" || a.status === "transporting" || a.status === "at_scene",
   ).length;
 
-  // ---- Analytics (deterministic simulated history) ----
-  const analytics = buildAnalytics(now, rng);
+  // ---- Analytics (real aggregates from case records; empty when the backend omits them) ----
+  const analytics = buildAnalytics(snapshot.analytics);
+  const aggregates = snapshot.analytics;
 
   // ---- Statistics ----
-  const responseMinutes = round1(4.4 + rng() * 0.9);
-  const emergenciesDelta = 1 + Math.floor(rng() * 3);
-  const ambulancesDelta = 1 + Math.floor(rng() * 2);
-  const responseDeltaPct = -(8 + Math.floor(rng() * 8));
-
-  const trend = (fn: (i: number) => number, n = 12) => Array.from({ length: n }, (_, i) => fn(i));
   const readyCount = statusCount.ready;
   const stats: DashboardData["stats"] = {
     emergencies: {
       value: clampInt(snapshot.activeCount),
-      delta: emergenciesDelta,
-      trend: analytics["24h"].map((p) => p.incoming),
+      delta: aggregates ? aggregates.newLast24h - aggregates.newPrev24h : null,
+      trend: aggregates ? analytics["24h"].map((p) => p.incoming) : [],
     },
     ambulances: {
       total: totalUnits,
       available: availableCount,
       responding: respondingCount,
-      delta: ambulancesDelta,
-      trend: trend((i) => clampInt(totalUnits * 0.78 + 2 * Math.sin(i / 1.7) + (rng() - 0.5) * 3)),
+      // Fleet totals have no history in the public snapshot, so no sparkline is drawn.
+      trend: [],
     },
     hospitals: {
       total: hospitalTotal,
@@ -782,111 +860,22 @@ export function buildPublicDashboard(snapshot: DashboardSnapshot | null, now: Da
       unavailable: statusCount.unavailable,
       unknown: statusCount.unknown,
       pct: hospitalTotal > 0 ? Math.round((readyCount / hospitalTotal) * 100) : 0,
-      trend: trend((i) => clampInt(readyCount * (0.86 + 0.07 * Math.sin(i / 1.8)) + (rng() - 0.5) * 4)),
+      // Readiness snapshots are not part of the public feed; no invented trend.
+      trend: [],
     },
     responseTime: {
-      minutes: responseMinutes,
-      deltaPct: responseDeltaPct,
-      trend: trend((i) => Math.max(2.5, round1(responseMinutes + 0.7 * Math.sin(i / 1.8) + (rng() - 0.5) * 0.6))),
+      minutes: aggregates?.response.medianMin ?? null,
+      deltaPct: aggregates?.response.deltaPct ?? null,
+      trend: aggregates
+        ? aggregates.response.trend
+            .map((t) => t.medianMin)
+            .filter((v): v is number => v !== null)
+        : [],
     },
   };
 
-  // ---- Activity feed ----
-  const featured = featuredIds
-    .map((id) => hospitals.find((h) => h.id === id))
-    .filter((h): h is PublicHospital => Boolean(h));
-  const featuredName = (i: number) => featured[i % Math.max(1, featured.length)]?.displayName ?? "Mumbai hospital";
-  const featuredArea = (i: number) => featured[i % Math.max(1, featured.length)]?.area ?? "Mumbai";
-  const activity: ActivityEvent[] = [];
-
-  emergencies.slice(0, 5).forEach((e, i) => {
-    const reportedMs = new Date(e.reportedAt).getTime();
-    activity.push({
-      id: `reported-${e.id}`,
-      kind: "reported",
-      time: e.reportedAt,
-      title: `New emergency reported — ${e.categoryLabel}`,
-      detail: `${e.area} · ${e.severityLabel} severity`,
-      area: e.area,
-    });
-    if (e.ambulanceCode) {
-      activity.push({
-        id: `dispatched-${e.id}`,
-        kind: "dispatched",
-        time: new Date(reportedMs + (1 + (i % 2)) * 60_000).toISOString(),
-        title: `Ambulance ${e.ambulanceCode} dispatched`,
-        detail: `Case ${e.ref} · ${e.area}`,
-        area: e.area,
-      });
-    }
-    if (e.hospitalName) {
-      activity.push({
-        id: `prealert-${e.id}`,
-        kind: "prealert",
-        time: new Date(reportedMs + 3 * 60_000).toISOString(),
-        title: `Hospital pre-alert sent — ${e.hospitalName}`,
-        detail: `Incoming ${e.categoryLabel.toLowerCase()} patient · ${e.area}`,
-        area: e.hospitalName,
-      });
-    }
-  });
-
-  const firstAvailable = ambulances.find((a) => a.status === "available");
-  const generic: Array<{ kind: ActivityKind; minutesAgo: number; title: string; detail: string; area: string }> = [
-    {
-      kind: "acknowledged",
-      minutesAgo: 12,
-      title: `Hospital acknowledged incoming patient — ${featuredName(0)}`,
-      detail: `Pre-alert confirmed · ${featuredArea(0)}`,
-      area: featuredArea(0),
-    },
-    {
-      kind: "arrived",
-      minutesAgo: 19,
-      title: `Ambulance ${firstAvailable?.code ?? codes[0] ?? "MH-01"} arrived at hospital`,
-      detail: `Patient handoff started · ${featuredName(1)}`,
-      area: featuredArea(1),
-    },
-    {
-      kind: "prealert",
-      minutesAgo: 25,
-      title: `Hospital pre-alert sent — ${featuredName(2)}`,
-      detail: `Incoming cardiac patient · ${featuredArea(2)}`,
-      area: featuredArea(2),
-    },
-    {
-      kind: "resolved",
-      minutesAgo: 33,
-      title: "Emergency case resolved — patient admitted",
-      detail: `${featuredName(1)} · ${featuredArea(1)}`,
-      area: featuredArea(1),
-    },
-    {
-      kind: "acknowledged",
-      minutesAgo: 41,
-      title: `Hospital acknowledged incoming patient — ${featuredName(3)}`,
-      detail: `Pre-alert confirmed · ${featuredArea(3)}`,
-      area: featuredArea(3),
-    },
-    {
-      kind: "resolved",
-      minutesAgo: 52,
-      title: "Emergency case resolved — patient admitted",
-      detail: `${featuredName(0)} · ${featuredArea(0)}`,
-      area: featuredArea(0),
-    },
-  ];
-  for (const [i, g] of generic.entries()) {
-    activity.push({
-      id: `generic-${i}`,
-      kind: g.kind,
-      time: new Date(nowMs - g.minutesAgo * 60_000).toISOString(),
-      title: g.title,
-      detail: g.detail,
-      area: g.area,
-    });
-  }
-  activity.sort((a, b) => new Date(b.time).getTime() - new Date(a.time).getTime());
+  // ---- Activity feed (real case timestamps, no identity) ----
+  const activity = buildActivity(snapshot.activity);
 
   return {
     available: true,
@@ -898,7 +887,7 @@ export function buildPublicDashboard(snapshot: DashboardSnapshot | null, now: Da
     featuredIds,
     ambulances,
     emergencies,
-    activity: activity.slice(0, 16),
+    activity,
     analytics,
     distribution,
   };

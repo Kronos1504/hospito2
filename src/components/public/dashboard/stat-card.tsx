@@ -52,7 +52,8 @@ export function StatCard({
   delta?: { text: string; direction: "up" | "down"; tone: keyof typeof DELTA_TONE };
   pill?: { text: string };
   sub?: string;
-  trend: number[];
+  /** Sparkline values; omit when no real history exists for the metric. */
+  trend?: number[];
   trendColor: string;
 }) {
   return (
@@ -70,7 +71,9 @@ export function StatCard({
         <div className="min-w-0 flex-1">
           <div className="flex items-start justify-between gap-2">
             <p className="whitespace-nowrap pt-0.5 text-[11.5px] font-medium leading-tight text-slate-400">{label}</p>
-            <Sparkline data={trend} color={trendColor} className="-mr-1 -mt-1.5 h-8 w-16 shrink-0" />
+            {trend && trend.length >= 2 && (
+              <Sparkline data={trend} color={trendColor} className="-mr-1 -mt-1.5 h-8 w-16 shrink-0" />
+            )}
           </div>
           <div className="mt-1 flex flex-wrap items-baseline gap-x-2 gap-y-0.5">
             <span className="text-[27px] font-semibold leading-none tracking-[-0.02em] text-white tnum">

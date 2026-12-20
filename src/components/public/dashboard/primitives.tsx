@@ -80,7 +80,7 @@ export function StatusPill({
 export function SimulatedBadge({ label = "Simulated", className }: { label?: string; className?: string }) {
   return (
     <span
-      title="Capacity, fleet and activity figures are simulated for this demonstration — not a live hospital feed."
+      title="Capacity, fleet positions and incident map locations are simulated for this demonstration — not a live hospital feed."
       className={cn(
         "inline-flex items-center gap-1.5 whitespace-nowrap rounded-full border border-amber-400/25 bg-amber-400/10 px-2.5 py-1 text-[10px] font-semibold uppercase tracking-[0.06em] text-amber-300",
         className,

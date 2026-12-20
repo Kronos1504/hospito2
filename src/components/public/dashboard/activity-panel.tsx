@@ -59,7 +59,7 @@ export function RecentActivityPanel({
             <h2 className="truncate text-[14px] font-semibold tracking-[-0.01em] text-slate-100">
               Recent Activity
             </h2>
-            <p className="mt-0.5 truncate text-[11px] text-slate-400">Latest network events · simulated times</p>
+            <p className="mt-0.5 truncate text-[11px] text-slate-400">Latest network events · from case records</p>
           </div>
         </div>
         <button
@@ -87,14 +87,14 @@ export function ActivityModal({
   return (
     <Modal
       title="Emergency Activity"
-      subtitle="Recent network events · timestamps and locations are simulated demonstration data"
+      subtitle="Recent network events from case records · times in IST; locations are general areas only"
       onClose={onClose}
     >
       <div className="gh-scroll max-h-[62vh] overflow-y-auto pr-1">
         <ActivityList events={events} />
       </div>
       <p className="mt-4 text-[10.5px] leading-relaxed text-slate-500">
-        Public activity feed: no patient names, clinical notes, case tokens or exact addresses are shown.
+        Public activity feed: no patient names, clinical notes, case numbers or exact addresses are shown.
       </p>
     </Modal>
   );

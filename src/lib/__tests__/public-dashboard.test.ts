@@ -128,8 +128,9 @@ const snapshot: DashboardSnapshot = {
       locality: "Gaondevi Dongri",
       wardCode: "K/W",
       hospitalName: "Lilavati Hospital and Research Centre",
-      etaAt: null,
-      createdAt: "2026-12-18T00:00:00.000Z",
+      ambulanceCode: "MH-01-AMB-06",
+      etaAt: "2026-12-20T16:50:00.000Z",
+      createdAt: "2026-12-20T15:30:00.000Z",
       provenance: "simulated",
     },
     {
@@ -146,6 +147,70 @@ const snapshot: DashboardSnapshot = {
     },
   ],
   activeCount: 3,
+  analytics: {
+    daily: Array.from({ length: 30 }, (_, i) => {
+      const day = new Date(Date.UTC(2026, 10, 21) + i * 86_400_000).toISOString().slice(0, 10);
+      return { day, incoming: i === 29 ? 4 : 2, resolved: 1 };
+    }),
+    hourly: Array.from({ length: 12 }, (_, i) => ({ hour: i * 2, incoming: i + 1, resolved: i })),
+    newLast24h: 5,
+    newPrev24h: 2,
+    response: {
+      medianMin: 12.5,
+      deltaPct: -10,
+      trend: [
+        { day: "2026-12-19", medianMin: 13 },
+        { day: "2026-12-20", medianMin: 12 },
+      ],
+    },
+  },
+  // Server returns events newest first.
+  activity: [
+    {
+      id: "e4",
+      kind: "resolved",
+      at: "2026-12-20T16:20:00.000Z",
+      category: "cardiac",
+      acuity: "critical",
+      locality: "Gaondevi Dongri",
+      wardCode: "K/W",
+      hospitalName: "Lilavati",
+      ambulanceCode: "MH-01-AMB-06",
+    },
+    {
+      id: "e3",
+      kind: "arrived",
+      at: "2026-12-20T16:10:00.000Z",
+      category: "cardiac",
+      acuity: "critical",
+      locality: null,
+      wardCode: "K/W",
+      hospitalName: "Lilavati",
+      ambulanceCode: "MH-01-AMB-06",
+    },
+    {
+      id: "e2",
+      kind: "dispatched",
+      at: "2026-12-20T16:05:00.000Z",
+      category: "cardiac",
+      acuity: "critical",
+      locality: "Gaondevi Dongri",
+      wardCode: "K/W",
+      hospitalName: null,
+      ambulanceCode: "MH-01-AMB-06",
+    },
+    {
+      id: "e1",
+      kind: "reported",
+      at: "2026-12-20T16:00:00.000Z",
+      category: "cardiac",
+      acuity: "critical",
+      locality: "Gaondevi Dongri",
+      wardCode: "K/W",
+      hospitalName: null,
+      ambulanceCode: null,
+    },
+  ],
 };
 
 describe("public dashboard data layer", () => {
@@ -199,12 +264,59 @@ describe("public dashboard data layer", () => {
       expect(data.ambulances.find((a) => a.code === e.ambulanceCode)?.caseId).toBe(e.id);
     }
 
-    for (const key of ["24h", "7d", "30d"] as const) {
-      expect(data.analytics[key].length).toBeGreaterThan(3);
-    }
-    expect(data.activity.length).toBeGreaterThan(4);
+    // Analytics come straight from the snapshot aggregates, not from invented numbers.
+    expect(data.analytics["24h"]).toHaveLength(12);
+    expect(data.analytics["24h"][0]).toEqual({ label: "12AM", incoming: 1, resolved: 0 });
+    expect(data.analytics["24h"][11]).toEqual({ label: "10PM", incoming: 12, resolved: 11 });
+    expect(data.analytics["7d"].map((p) => p.label)).toEqual([
+      "Mon",
+      "Tue",
+      "Wed",
+      "Thu",
+      "Fri",
+      "Sat",
+      "Sun",
+    ]);
+    expect(data.analytics["30d"]).toHaveLength(10);
+    expect(data.analytics["30d"][0]).toEqual({ label: "21 Nov", incoming: 6, resolved: 3 });
+    expect(data.analytics["30d"][9]).toEqual({ label: "18 Dec", incoming: 8, resolved: 3 });
+
+    expect(data.stats.emergencies.delta).toBe(3);
+    expect(data.stats.emergencies.trend).toEqual([1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12]);
+    expect(data.stats.responseTime).toEqual({ minutes: 12.5, deltaPct: -10, trend: [13, 12] });
+
+    // Emergency timing uses the real case record: createdAt and etaAt.
+    expect(data.emergencies[0].reportedAt).toBe("2026-12-20T15:30:00.000Z");
+    expect(data.emergencies[0].etaMinutes).toBe(20);
+    expect(data.emergencies[0].ambulanceCode).toBe("MH-01-AMB-06");
+    expect(data.emergencies[1].etaMinutes).toBeNull();
+
+    // Activity rows keep real timestamps, newest first, with human titles.
     const times = data.activity.map((a) => new Date(a.time).getTime());
     expect([...times].sort((a, b) => b - a)).toEqual(times);
+    expect(data.activity.map((a) => a.title)).toEqual([
+      "Patient handed off — Lilavati",
+      "Ambulance arrived at hospital",
+      "Ambulance MH-01-AMB-06 dispatched",
+      "Emergency reported — Cardiac",
+    ]);
+    expect(data.activity[1].detail).toBe("Lilavati · Andheri West–Juhu");
+    expect(data.activity[3].detail).toBe("Gaondevi Dongri · Critical severity");
+  });
+
+  it("degrades honestly when the backend omits analytics and activity", () => {
+    const legacy: DashboardSnapshot = { ...snapshot, analytics: undefined, activity: undefined };
+    const data = buildPublicDashboard(legacy, NOW);
+    expect(data.available).toBe(true);
+    expect(data.analytics).toEqual({ "24h": [], "7d": [], "30d": [] });
+    expect(data.activity).toEqual([]);
+    expect(data.stats.emergencies.delta).toBeNull();
+    expect(data.stats.emergencies.trend).toEqual([]);
+    expect(data.stats.responseTime).toEqual({ minutes: null, deltaPct: null, trend: [] });
+    expect(data.stats.ambulances.trend).toEqual([]);
+    expect(data.stats.hospitals.trend).toEqual([]);
+    // Real case timestamps still drive the emergency rows.
+    expect(data.emergencies[0].reportedAt).toBe("2026-12-20T15:30:00.000Z");
   });
 
   it("is deterministic for the same snapshot and day", () => {

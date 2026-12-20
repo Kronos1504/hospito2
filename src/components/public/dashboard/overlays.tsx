@@ -110,7 +110,7 @@ export function FullMapOverlay({
           </p>
           <p className="hidden truncate text-[11px] text-slate-400 sm:block">
             {data.hospitals.length} hospitals · {data.ambulances.length} ambulances ·{" "}
-            {data.emergencies.length} active emergencies shown · simulated demo data
+            {data.emergencies.length} active emergencies shown · simulated capacity &amp; positions
           </p>
         </div>
         <button
@@ -268,7 +268,7 @@ export function FullMapOverlay({
                 <p className="text-[10.5px] leading-relaxed text-slate-500">
                   Drag to pan, right-drag (or two fingers) to rotate and tilt. Use the 3D button
                   and +/− controls to change the view, and the Layers panel to toggle routes,
-                  landmarks and ward boundaries. All capacity, fleet and activity values are
+                  landmarks and ward boundaries. Capacity, fleet positions and incident locations are
                   simulated demonstration data.
                 </p>
               </div>
